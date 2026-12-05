@@ -112,9 +112,7 @@ class ManagerModel(app: Application) : AndroidViewModel(app) {
         ManagerRunState()
     }
     fun importApk(uri: Uri) = importSource { context.contentResolver.openInputStream(uri) ?: error("无法读取 APK") }
-    private fun importSource(open: () -> java.io.InputStream) = operation("正在导入 APK…", finished = { result ->
-        if (result.isSuccess) installedApps.close() else installedApps.importFailed(result.exceptionOrNull()!!)
-    }) {
+    private fun importSource(open: () -> java.io.InputStream) = operation("正在导入 APK…") {
         val record = importApkSource(open, ::stopGuest, store::importApk)
         val cleanup = store.lastImportCleanup + cleanupStoppedArtifacts()
         post { page=ManagerPage.imported(record.module!=null) }
@@ -144,7 +142,9 @@ class ManagerModel(app: Application) : AndroidViewModel(app) {
         installedApps.query = query; installedApps.showSystem = showSystem; notifyUi()
     }
     internal fun importInstalledApk(selected: InstalledApk) {
-        if (!installedApps.isOpen || installedApps.loading) return
+        if (busy || cleared || !installedApps.isOpen || installedApps.loading || selected.split) return
+        // Publish the closed picker together with operation's busy state before any APK I/O.
+        installedApps.close()
         importSource { InstalledApks.open(context, selected) }
     }
     fun configure(record: PackageRecord, enabled: Boolean, selected: Set<String>) = operation("正在保存模块设置…") {

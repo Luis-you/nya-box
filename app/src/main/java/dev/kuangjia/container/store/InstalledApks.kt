@@ -83,9 +83,6 @@ internal class InstalledAppSelection {
         loading = false
         result.onSuccess { items = it }.onFailure { items = emptyList(); error = "读取已安装应用失败：${it.message ?: it.javaClass.simpleName}" }
     }
-    fun importFailed(failure: Throwable) {
-        if (isOpen) error = "导入失败：${failure.message ?: failure.javaClass.simpleName}"
-    }
     fun close() { isOpen = false; loading = false; request++ }
     fun visible() = InstalledApks.filter(items, query, showSystem)
 }
