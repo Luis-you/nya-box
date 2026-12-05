@@ -16,7 +16,9 @@ internal object ManagerAppearance {
     data class Applied(val context: Context, val values: ManagerPreferences.Values, val seed: Int, val colorsApplied: Boolean)
     fun seed(context: Context, values: ManagerPreferences.Values): Int {
         ManagerPreferences.parseColor(values.accent)?.let { return it }
-        return if (Build.VERSION.SDK_INT >= 31) context.getColor(android.R.color.system_accent1_500)
+        // During Activity.attach the outer Activity has no base yet. Context.getColor() would
+        // initialize its theme through that unfinished Activity; this system color needs no theme.
+        return if (Build.VERSION.SDK_INT >= 31) context.resources.getColor(android.R.color.system_accent1_500, null)
         else 0xff505f91.toInt()
     }
     fun scheme(values: ManagerPreferences.Values, seed: Int, dark: Boolean): DynamicScheme {
