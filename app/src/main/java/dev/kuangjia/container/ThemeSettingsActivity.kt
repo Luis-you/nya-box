@@ -53,10 +53,10 @@ class ThemeSettingsActivity : ManagerActivity() {
         val colorDescription = when {
             Build.VERSION.SDK_INT < 30 -> "自定义配色需要 Android 11 及以上"
             !customColorsAvailable -> "本次系统颜色资源加载失败，正在使用默认配色"
-            else -> "使用系统配色或自定义种子色"
+            else -> "默认淡紫蓝，也可选择系统配色或自定义颜色"
         }
         row("强调色", colorDescription, R.drawable.ic_palette,
-            if (appearance.accent.isBlank()) "默认" else appearance.accent.uppercase(), enabled = customColorsAvailable,
+            ManagerPreferences.accentLabel(appearance.accent), enabled = customColorsAvailable,
             action = { chooseAccent() })
         row("调色板风格", "用于推导 Material 3 调色板的色调算法", R.drawable.ic_sparkles,
             ManagerPreferences.palettes.getValue(appearance.palette), enabled = customColorsAvailable, action = {
@@ -101,7 +101,7 @@ class ThemeSettingsActivity : ManagerActivity() {
             text = "恢复主题默认设置"; isAllCaps = false; minHeight = ui.dp(48)
             setOnClickListener {
                 dialog = ManagerDialogBuilder(this@ThemeSettingsActivity).setTitle("恢复主题默认设置？")
-                    .setMessage("将恢复系统主题、默认强调色、Tonal Spot、2025 色彩规范、返回手势和 100% 缩放。")
+                    .setMessage("将恢复跟随系统的明暗模式、内置淡紫蓝配色、Tonal Spot、2025 色彩规范、返回手势和 100% 缩放。")
                     .setNegativeButton("取消", null).setPositiveButton("恢复") { _, _ ->
                         ManagerPreferences.reset(this@ThemeSettingsActivity); recreate()
                     }.show()
@@ -129,9 +129,12 @@ class ThemeSettingsActivity : ManagerActivity() {
         }.setNegativeButton("取消", null).show()
     }
     private fun chooseAccent() {
-        val colors = listOf("", "#505F91", "#6750A4", "#006A60", "#00639B", "#9C4146", "#7D5700", "#5B6237")
-        val names = listOf(if (Build.VERSION.SDK_INT >= 31) "默认 · 系统配色" else "默认 · 淡紫蓝", "淡紫蓝", "紫罗兰", "青绿", "海蓝", "玫瑰", "琥珀", "橄榄", "自定义颜色…")
-        choose("强调色", names, colors.indexOf(appearance.accent.uppercase())) { i ->
+        val colors = mutableListOf("")
+        val names = mutableListOf("默认 · 淡紫蓝")
+        if (Build.VERSION.SDK_INT >= 31) { colors += ManagerPreferences.SYSTEM_ACCENT; names += "系统配色" }
+        colors += listOf("#505F91", "#6750A4", "#006A60", "#00639B", "#9C4146", "#7D5700", "#5B6237")
+        names += listOf("淡紫蓝种子色", "紫罗兰", "青绿", "海蓝", "玫瑰", "琥珀", "橄榄", "自定义颜色…")
+        choose("强调色", names, colors.indexOfFirst { it.equals(appearance.accent, ignoreCase = true) }) { i ->
             if (i == colors.size) customAccent() else change { putString("accent", colors[i]) }
         }
     }
@@ -140,7 +143,7 @@ class ThemeSettingsActivity : ManagerActivity() {
         val input = EditText(this).apply {
             hint = "#RRGGBB，例如 #6750A4"; isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-            setText(appearance.accent.ifBlank { "#505F91" }); selectAll()
+            setText(appearance.accent.takeIf { ManagerPreferences.parseColor(it) != null } ?: "#505F91"); selectAll()
         }
         val body = ui.column().apply { setPadding(ui.dp(24), 0, ui.dp(24), 0); addView(input) }
         dialog = ManagerDialogBuilder(this).setTitle("自定义强调色").setView(body)

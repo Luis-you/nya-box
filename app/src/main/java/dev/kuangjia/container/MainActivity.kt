@@ -125,6 +125,12 @@ class MainActivity : ManagerActivity() {
         content.addView(fab,FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.END).apply { setMargins(dp(20),dp(16),dp(20),dp(20)) })
         root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
         navigation=BottomNavigationView(this).apply {
+            setBackgroundColor(color(R.color.ui_surface))
+            val itemColors=android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked),intArrayOf()),
+                intArrayOf(color(R.color.ui_onPrimaryContainer),color(R.color.ui_onSurfaceVariant)))
+            itemIconTintList=itemColors; itemTextColor=itemColors
+            itemActiveIndicatorColor=android.content.res.ColorStateList.valueOf(color(R.color.ui_primaryContainer))
             menu.add(0,ManagerPage.HOME.menuId,0,"首页").setIcon(R.drawable.ic_home)
             menu.add(0,ManagerPage.APPS.menuId,1,"应用").setIcon(R.drawable.ic_apps)
             menu.add(0,ManagerPage.MODULES.menuId,2,"模块").setIcon(R.drawable.ic_modules)
@@ -196,6 +202,7 @@ class MainActivity : ManagerActivity() {
         }
         if(model.page!=ManagerPage.SETTINGS) toolbar.menu.add("主题设置").apply {
             setIcon(R.drawable.ic_moon); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            iconTintList=android.content.res.ColorStateList.valueOf(color(R.color.ui_onSurfaceVariant))
             isEnabled=!model.busy; setOnMenuItemClickListener { showTheme(); true }
         }
         toolbar.title=when(model.page) { ManagerPage.HOME -> "框架"; ManagerPage.APPS -> "应用"; ManagerPage.MODULES -> "模块"; ManagerPage.SETTINGS -> "设置" }
@@ -507,7 +514,9 @@ class MainActivity : ManagerActivity() {
                 row.addView(ImageView(this).apply { setImageResource(R.drawable.ic_check_circle); imageTintList=android.content.res.ColorStateList.valueOf(color(R.color.ui_onPrimaryContainer)) },LinearLayout.LayoutParams(dp(29),dp(29)).apply { marginEnd=dp(16) })
                 row.addView(column().apply {
                     addView(text("管理器已启动",21f).apply { setTextColor(color(R.color.ui_onPrimaryContainer)) })
-                    addView(text("${BuildConfig.VERSION_NAME} · 实验版",13f,true))
+                    addView(text("${BuildConfig.VERSION_NAME} · 实验版",13f,true).apply {
+                        setTextColor(color(R.color.ui_onPrimaryContainer))
+                    })
                 },LinearLayout.LayoutParams(0,-2,1f))
                 row.addView(text("API 102",13f).apply {
                     setTextColor(color(R.color.ui_onPrimary)); setPadding(dp(8),dp(5),dp(8),dp(5))

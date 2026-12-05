@@ -6,6 +6,7 @@ import android.graphics.Color
 
 /** All manager appearance settings keep the existing preference file and night-mode key. */
 internal object ManagerPreferences {
+    const val SYSTEM_ACCENT = "system"
     data class Values(val mode: Int = -1, val accent: String = "", val palette: String = "tonal",
                       val spec: Int = 2025, val predictive: Boolean = true, val swipe: Boolean = true,
                       val scale: Int = 100, val compact: Boolean = false, val blockObscured: Boolean = true)
@@ -14,7 +15,7 @@ internal object ManagerPreferences {
     fun read(context: Context): Values {
         val p = store(context)
         return Values(p.getInt("theme", -1).takeIf { it in listOf(-1, 1, 2) } ?: -1,
-            p.getString("accent", "").orEmpty().takeIf { parseColor(it) != null }.orEmpty(),
+            normalizeAccent(p.getString("accent", "").orEmpty()),
             p.getString("palette", "tonal").takeIf { it in palettes } ?: "tonal",
             p.getInt("color-spec", 2025).takeIf { it == 2021 || it == 2025 } ?: 2025,
             p.getBoolean("predictive-back", true), p.getBoolean("swipe-back", true),
@@ -22,6 +23,8 @@ internal object ManagerPreferences {
             p.getBoolean("block-obscured", true))
     }
     fun modeLabel(mode: Int) = when (mode) { 1 -> "浅色"; 2 -> "深色"; else -> "跟随系统" }
+    fun normalizeAccent(value: String) = value.takeIf { it == SYSTEM_ACCENT || parseColor(it) != null }.orEmpty()
+    fun accentLabel(value: String) = when (value) { "" -> "默认 · 淡紫蓝"; SYSTEM_ACCENT -> "系统配色"; else -> value.uppercase() }
     fun normalizeScale(value: Int) = ((value.coerceIn(80, 120) + 2) / 5) * 5
     fun parseColor(value: String): Int? = if (Regex("#[0-9a-fA-F]{6}").matches(value)) Color.parseColor(value) else null
     fun update(context: Context, action: SharedPreferences.Editor.() -> Unit) = store(context).edit().apply(action).apply()

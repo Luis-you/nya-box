@@ -13,13 +13,15 @@ import dev.kuangjia.container.palette.scheme.*
 import kotlin.math.roundToInt
 
 internal object ManagerAppearance {
+    private const val DEFAULT_SEED = 0xff505f91.toInt()
     data class Applied(val context: Context, val values: ManagerPreferences.Values, val seed: Int, val colorsApplied: Boolean)
     fun seed(context: Context, values: ManagerPreferences.Values): Int {
         ManagerPreferences.parseColor(values.accent)?.let { return it }
         // During Activity.attach the outer Activity has no base yet. Context.getColor() would
         // initialize its theme through that unfinished Activity; this system color needs no theme.
-        return if (Build.VERSION.SDK_INT >= 31) context.resources.getColor(android.R.color.system_accent1_500, null)
-        else 0xff505f91.toInt()
+        return if (values.accent == ManagerPreferences.SYSTEM_ACCENT && Build.VERSION.SDK_INT >= 31)
+            context.resources.getColor(android.R.color.system_accent1_500, null)
+        else DEFAULT_SEED
     }
     fun scheme(values: ManagerPreferences.Values, seed: Int, dark: Boolean): DynamicScheme {
         val hct = Hct.fromInt(seed)
@@ -51,10 +53,16 @@ internal object ManagerAppearance {
         context.applyOverrideConfiguration(config)
         val applied = if (Build.VERSION.SDK_INT >= 30) try {
             val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-            val colors = scheme(values, seed, dark)
-            ManagerColorLoader.apply(context, colorMap(colors))
+            ManagerColorLoader.apply(context, colors(context, values, seed, dark))
         } catch (failure: Exception) { Log.w("NyaTheme", "Manager colors unavailable", failure); false } else false
         return Applied(context, values, seed, applied)
+    }
+    /** The uncustomized profile uses the curated light/night resources from the reference design. */
+    internal fun colors(context: Context, values: ManagerPreferences.Values, seed: Int, dark: Boolean): Map<Int, Int> {
+        val generated = colorMap(scheme(values, seed, dark))
+        if (values.accent.isNotEmpty() || values.palette != "tonal" || values.spec != 2025) return generated
+        // Read before adding the loader and never request Context.theme during Activity attach.
+        return generated.keys.associateWith { context.resources.getColor(it, null) }
     }
     internal fun colorMap(s: DynamicScheme): Map<Int, Int> = linkedMapOf(
         R.color.ui_primary to s.primary, R.color.ui_onPrimary to s.onPrimary,
