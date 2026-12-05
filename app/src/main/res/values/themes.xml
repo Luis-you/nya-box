@@ -30,4 +30,12 @@
 <item name="android:textColorPrimary">@color/ui_onSurface</item>
 <item name="android:textColorSecondary">@color/ui_onSurfaceVariant</item>
 <item name="android:colorBackground">@color/ui_surface</item>
-</style></resources>
+</style>
+<style name="Theme.Kuangjia.Manager.Subpage" parent="Theme.Kuangjia.Manager">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowIsFloating">false</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:backgroundDimEnabled">false</item>
+    <item name="android:windowNoTitle">true</item>
+</style>
+</resources>

@@ -34,7 +34,7 @@ class ThemeSettingsActivity : ManagerActivity() {
             setImageResource(R.drawable.ic_back); setBackgroundResource(R.drawable.about_back_background)
             imageTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.ui_onSurfaceVariant))
             contentDescription = "返回上一页"; setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
-            setOnClickListener { finish() }
+            setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
         body.addView(ui.label("主题设置", 38f).apply {
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL); isAccessibilityHeading = true
@@ -69,19 +69,19 @@ class ThemeSettingsActivity : ManagerActivity() {
                     change { putInt("color-spec", if (i == 1) 2025 else 2021) }
                 }
             })
-        row("预测性返回手势", if (Build.VERSION.SDK_INT >= 34) "随系统返回手势预览页面动画" else "动画预览需要 Android 14 及以上",
+        row("预测性返回手势", if (Build.VERSION.SDK_INT >= 34) "随系统返回手势滑开当前页，预览上一页" else "动画预览需要 Android 14 及以上",
             R.drawable.ic_gesture_back, checked = appearance.predictive && Build.VERSION.SDK_INT >= 34,
             enabled = Build.VERSION.SDK_INT >= 34, changed = { state -> change { putBoolean("predictive-back", state) } })
-        row("横移返回手势", "从屏幕边缘横移返回上一页", R.drawable.ic_gesture_back,
+        row("横移返回手势", "从页面左右边缘向内拖动，松手返回上一页", R.drawable.ic_gesture_back,
             checked = appearance.swipe, changed = { state -> change { putBoolean("swipe-back", state) } })
         val scaleCard = ui.card(last = true)
         val scaleBody = ui.column()
-        val scaleRow = ui.row("界面缩放", "调整管理界面的显示比例", R.drawable.ic_scale, getString(R.string.theme_scale_percent, appearance.scale))
+        val scaleRow = ui.row("界面缩放", "调整管理界面的显示比例，每次 1%", R.drawable.ic_scale, getString(R.string.theme_scale_percent, appearance.scale))
         scaleBody.addView(scaleRow.content)
         var touching = false
         val slider = Slider(this).apply {
-            id = R.id.theme_scale; valueFrom = 80f; valueTo = 120f; stepSize = 5f; value = appearance.scale.toFloat()
-            contentDescription = "界面缩放，80%至120%"; setLabelFormatter { "${it.toInt()}%" }
+            id = R.id.theme_scale; valueFrom = 80f; valueTo = 120f; stepSize = 1f; value = appearance.scale.toFloat()
+            contentDescription = "界面缩放，80%至120%，步长1%"; setLabelFormatter { "${it.toInt()}%" }
             addOnChangeListener { _, value, fromUser ->
                 scaleRow.value.text = getString(R.string.theme_scale_percent, value.toInt())
                 if (fromUser) {
@@ -107,7 +107,7 @@ class ThemeSettingsActivity : ManagerActivity() {
                     }.show()
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(16) })
-        scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, -1)); setContentView(root)
+        scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, -1)); setBackContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom); WindowInsetsCompat.CONSUMED

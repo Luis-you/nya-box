@@ -10,8 +10,8 @@
         <activity android:name=".MainActivity" android:exported="true" android:enableOnBackInvokedCallback="true" android:theme="@style/Theme.Kuangjia.Manager">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
-        <activity android:name=".ThemeSettingsActivity" android:exported="false" android:enableOnBackInvokedCallback="true" android:theme="@style/Theme.Kuangjia.Manager" android:label="主题设置" />
-        <activity android:name=".AboutActivity" android:exported="false" android:enableOnBackInvokedCallback="true" android:theme="@style/Theme.Kuangjia.Manager" android:label="@string/nya_about_title" />
+        <activity android:name=".ThemeSettingsActivity" android:exported="false" android:enableOnBackInvokedCallback="true" android:theme="@style/Theme.Kuangjia.Manager.Subpage" android:label="主题设置" />
+        <activity android:name=".AboutActivity" android:exported="false" android:enableOnBackInvokedCallback="true" android:theme="@style/Theme.Kuangjia.Manager.Subpage" android:label="@string/nya_about_title" />
         <activity android:name=".runtime.ProxyActivity" android:process=":guest" android:taskAffinity="${applicationId}.guest" android:exported="false" />
         <activity android:name=".runtime.ProxyActivity$O0" android:process=":guest" android:taskAffinity="${applicationId}.guest" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".runtime.ProxyActivity$C0" android:process=":guest" android:taskAffinity="${applicationId}.guest" android:exported="false" android:screenOrientation="landscape" android:configChanges="orientation|screenSize" />

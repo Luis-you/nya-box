@@ -70,7 +70,6 @@ class MainActivity : ManagerActivity() {
         model.ensureLoaded()
     }
     override fun canNavigateBack() = ::model.isInitialized && (model.detail!=null || model.page!=ManagerPage.HOME)
-    override fun allowEdgeBack() = canNavigateBack() && !model.busy && !model.installedApps.isOpen
     override fun navigateBack() {
         when { model.detail!=null -> model.closeDetail(); model.page!=ManagerPage.HOME -> selectPage(ManagerPage.HOME); else -> finish() }
     }

@@ -17,7 +17,7 @@ class AboutActivity : ManagerActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        setContentView(R.layout.activity_about)
+        setBackContentView(R.layout.activity_about)
         val root = findViewById<View>(R.id.about_root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -33,7 +33,7 @@ class AboutActivity : ManagerActivity() {
         findViewById<TextView>(R.id.about_version).text = getString(
             R.string.nya_about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE
         )
-        findViewById<View>(R.id.about_back).setOnClickListener { finish() }
+        findViewById<View>(R.id.about_back).setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         findViewById<View>(R.id.about_report).setOnClickListener { openPage("$PROJECT_URL/issues/new") }
         findViewById<View>(R.id.about_project).setOnClickListener { openPage(PROJECT_URL) }
     }

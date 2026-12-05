@@ -25,7 +25,7 @@ internal object ManagerPreferences {
     fun modeLabel(mode: Int) = when (mode) { 1 -> "浅色"; 2 -> "深色"; else -> "跟随系统" }
     fun normalizeAccent(value: String) = value.takeIf { it == SYSTEM_ACCENT || parseColor(it) != null }.orEmpty()
     fun accentLabel(value: String) = when (value) { "" -> "默认 · 淡紫蓝"; SYSTEM_ACCENT -> "系统配色"; else -> value.uppercase() }
-    fun normalizeScale(value: Int) = ((value.coerceIn(80, 120) + 2) / 5) * 5
+    fun normalizeScale(value: Int) = value.coerceIn(80, 120)
     fun parseColor(value: String): Int? = if (Regex("#[0-9a-fA-F]{6}").matches(value)) Color.parseColor(value) else null
     fun update(context: Context, action: SharedPreferences.Editor.() -> Unit) = store(context).edit().apply(action).apply()
     fun reset(context: Context) = update(context) {
