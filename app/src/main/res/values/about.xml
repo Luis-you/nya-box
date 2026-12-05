@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nya_app_name">喵盒</string>
+    <string name="nya_about_title">关于</string>
+    <string name="nya_about_back">返回上一页</string>
+    <string name="nya_about_report">发送错误报告</string>
+    <string name="nya_about_project">项目主页</string>
+    <string name="nya_about_no_browser">未找到可打开网页的应用</string>
+    <string name="nya_about_version">%1$s (%2$d)</string>
+
+    <style name="ShapeAppearanceOverlay.Nya.AboutTop" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">20dp</item>
+        <item name="cornerSizeTopRight">20dp</item>
+        <item name="cornerSizeBottomLeft">4dp</item>
+        <item name="cornerSizeBottomRight">4dp</item>
+    </style>
+    <style name="ShapeAppearanceOverlay.Nya.AboutBottom" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">4dp</item>
+        <item name="cornerSizeTopRight">4dp</item>
+        <item name="cornerSizeBottomLeft">20dp</item>
+        <item name="cornerSizeBottomRight">20dp</item>
+    </style>
+</resources>

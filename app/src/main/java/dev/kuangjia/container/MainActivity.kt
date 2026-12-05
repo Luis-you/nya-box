@@ -502,9 +502,7 @@ class MainActivity : AppCompatActivity() {
         }.setNegativeButton("取消",null).show()
     }
     private fun showAbout() {
-        dialog=MaterialAlertDialogBuilder(this).setTitle("关于框架")
-            .setMessage("${BuildConfig.VERSION_NAME}\n免 Root Android 应用容器\n\nLegacy / API 100–102 为受限实验子集。管理器已启动、进程存在或模块已启用不代表游戏、下载和模块菜单已通过。")
-            .setPositiveButton("知道了",null).show()
+        startActivity(Intent(this,AboutActivity::class.java))
     }
     private fun home(holder: Holder,index: Int) {
         val body=holder.body
@@ -599,7 +597,7 @@ class MainActivity : AppCompatActivity() {
                 text="下一次启动采集输入卡顿"; minHeight=dp(48); isChecked=model.sampleInput; isEnabled=!model.busy
                 setOnCheckedChangeListener { _,v -> model.sampleInput=v }
             }); body.addView(text("默认关闭，仅采集一次；不记录输入文字。",13f,true)) }
-            4 -> { body.addView(text("关于框架",20f)); body.addView(text(BuildConfig.VERSION_NAME,14f,true)); body.addView(text("免 Root 应用容器 · Legacy / API 100–102 实验子集",14f,true)) }
+            4 -> homeLink(body,"关于框架",R.drawable.ic_info) { showAbout() }
             5 -> { body.addView(text("兼容说明",20f)); body.addView(text("系统与模块兼容性以实际测试结果为准。模块回调完成不代表菜单已加载；多进程及全部模块能力尚未覆盖。",14f,true)) }
         }
     }
