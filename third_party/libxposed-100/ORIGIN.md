@@ -1,0 +1,2 @@
+Preserved libxposed upstream history from JingMatrix/libxposed-api, commit a42f85d06eac3373d266a534ab3b31a584b30774 (2024-01). Apache-2.0. Sources unmodified. API100 annotation-based interface and XposedModule(XposedInterface, ModuleLoadedParam) match LSPosed official master LSPosedContext implementation. Early tag100 using XposedContext is NOT this ABI and remains unsupported.
+https://github.com/JingMatrix/libxposed-api/tree/a42f85d06eac3373d266a534ab3b31a584b30774

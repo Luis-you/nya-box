@@ -1,0 +1,12 @@
+<resources>
+<color name="ui_primary">#505F91</color>
+<color name="ui_onPrimary">#FFFFFF</color>
+<color name="ui_primaryContainer">#DCE1F8</color>
+<color name="ui_onPrimaryContainer">#4D5365</color>
+<color name="ui_surface">#EEEDF5</color>
+<color name="ui_onSurface">#292B33</color>
+<color name="ui_surfaceVariant">#E2E1EC</color>
+<color name="ui_onSurfaceVariant">#62646F</color>
+<color name="ui_outline">#777982</color>
+<color name="ui_card">#FAF8FE</color>
+</resources>

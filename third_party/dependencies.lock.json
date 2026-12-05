@@ -1,0 +1,57 @@
+{
+  "lsplant": {
+    "url": "https://github.com/LSPosed/LSPlant",
+    "commit": "d8b5d1dbb664abc606644036822e4bb64547edf6",
+    "license": "LGPL-3.0",
+    "patches": []
+  },
+  "dex_builder": {
+    "url": "https://github.com/LSPosed/DexBuilder",
+    "commit": "ac7fb2230954ee311808bad469b0db501f31bfb8",
+    "license": "LGPL-3.0"
+  },
+  "parallel_hashmap": {
+    "url": "https://github.com/greg7mdp/parallel-hashmap",
+    "commit": "0cd57d29a959256ed66b2afdd1009928fc625d09",
+    "license": "Apache-2.0"
+  },
+  "dobby": {
+    "url": "https://github.com/jmpews/Dobby",
+    "commit": "9c85e74f92eda36b99ddb0fddb17a9df2278a4d3",
+    "license": "Apache-2.0",
+    "patches": [
+      "Move android/log.h include to file scope for NDK 29 inline declarations"
+    ]
+  },
+  "libxposed": {
+    "maven": "io.github.libxposed:api:102.0.0",
+    "license": "Apache-2.0",
+    "classes_sha256": "a515dd7a53cd7a47c05e101dff77d61acb3091a97b20a885b9ea3494412db985"
+  },
+  "toolchain": {
+    "gradle": "8.9",
+    "agp": "8.7.2",
+    "kotlin": "2.0.21",
+    "jdk": "17",
+    "compileSdk": 36,
+    "ndk": "29.0.14206865",
+    "cmake": "3.31.6",
+    "ninja": "1.12.1"
+  },
+  "lsposed_helpers": {
+    "url": "https://github.com/LSPosed/LSPosed",
+    "commit": "df74d83eb03a44cc6ad268841ac2ada28d077c77",
+    "license": "GPL-3.0-or-later; MemberUtilsX Apache-2.0",
+    "source_sha256": "05f94ab6496650093aef2e0946f94d01671ba1be759e552be5a09a66cc3a836d"
+  },
+  "commons_lang3": {
+    "maven": "org.apache.commons:commons-lang3:3.12.0",
+    "license": "Apache-2.0",
+    "source_sha256": "325a4551eee7d99f7616aa05b00ee3ca9d0cdc8face1b252a9864f2d945c58b3"
+  },
+  "libxposed_api100": {
+    "url": "https://github.com/JingMatrix/libxposed-api",
+    "commit": "a42f85d06eac3373d266a534ab3b31a584b30774",
+    "license": "Apache-2.0"
+  }
+}

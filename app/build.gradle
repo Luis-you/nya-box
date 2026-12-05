@@ -1,0 +1,105 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+android {
+    namespace 'dev.kuangjia.container'
+    compileSdk 36
+    ndkVersion '29.0.14206865'
+    defaultConfig {
+        applicationId 'dev.kuangjia.container'
+        minSdk 28
+        targetSdk 34
+        versionCode 55
+        versionName '0.2.53-window-identity'
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+        externalNativeBuild { cmake { cppFlags '-std=c++23'; arguments '-DANDROID_STL=c++_shared', "-DCMAKE_MAKE_PROGRAM=${rootProject.file('tools/ninja/ninja.exe').path.replace('\\','/')}" } }
+    }
+    externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.31.6' } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+    buildFeatures { buildConfig true }
+    packaging { jniLibs { useLegacyPackaging = true } }
+    sourceSets {
+        main {
+            assets.srcDir layout.buildDirectory.dir('api100-assets')
+            java.srcDir layout.buildDirectory.dir('generated/activity-proxies/java')
+            // Generated from the checked-in manifest; all existing declarations are retained.
+            manifest.srcFile layout.buildDirectory.file('generated/activity-proxies/AndroidManifest.xml')
+        }
+    }
+}
+// Stable names are part of the on-disk ActivityProxyPool schema. Never reorder/reuse slots.
+// These are real Activity declarations/classes, not aliases to a shared component.
+def proxyManifestInput = layout.projectDirectory.file('src/main/AndroidManifest.xml')
+def proxyGeneratedRoot = layout.buildDirectory.dir('generated/activity-proxies')
+def proxyLaunchModes = ['standard', 'singleTop', 'singleTask']
+tasks.register('generateActivityProxies') {
+    inputs.file(proxyManifestInput)
+    inputs.property('activityProxySchema', "v1:32-buckets:${proxyLaunchModes.join(',')}:16-slots")
+    outputs.dir(proxyGeneratedRoot)
+    doLast {
+        def root = proxyGeneratedRoot.get().asFile
+        def javaRoot = new File(root, 'java/dev/kuangjia/container/runtime')
+        project.delete(new File(root, 'java'))
+        if (!javaRoot.mkdirs() && !javaRoot.isDirectory()) throw new GradleException('Cannot create generated Activity sources')
+        def orientationNames = [null, 'landscape', 'portrait', 'user', 'behind', 'sensor', 'nosensor',
+            'sensorLandscape', 'sensorPortrait', 'reverseLandscape', 'reversePortrait', 'fullSensor',
+            'userLandscape', 'userPortrait', 'fullUser', 'locked']
+        def declarations = new StringBuilder()
+        (0..<32).each { bucket ->
+            proxyLaunchModes.eachWithIndex { launchMode, mode ->
+                (0..<16).each { slot ->
+                    def simpleName = String.format(java.util.Locale.ROOT, 'ActivityProxy_B%02d_M%d_S%02d', bucket, mode, slot)
+                    new File(javaRoot, simpleName + '.java').setText(
+                        "package dev.kuangjia.container.runtime;\npublic final class ${simpleName} extends ProxyActivity {}\n", 'UTF-8')
+                    def orientation = orientationNames[bucket.intdiv(2)]
+                    declarations.append('        <activity android:name="dev.kuangjia.container.runtime.').append(simpleName)
+                        .append('" android:process=":guest" android:taskAffinity="${applicationId}.guest" android:exported="false" android:launchMode="')
+                        .append(launchMode).append('"')
+                    if (orientation != null) {
+                        // Same intentional orientation profiles as the original proxies, whose lint
+                        // warnings remain visible. Avoid reporting the same two warnings for each slot.
+                        declarations.append(' android:screenOrientation="').append(orientation)
+                            .append('" tools:ignore="DiscouragedApi,LockedOrientationActivity"')
+                    }
+                    if (bucket % 2 == 1) declarations.append(' android:configChanges="orientation|screenSize"')
+                    declarations.append(' />\n')
+                }
+            }
+        }
+        def source = proxyManifestInput.asFile.getText('UTF-8')
+        def end = source.lastIndexOf('</application>')
+        if (end < 0 || source.indexOf('</application>') != end) throw new GradleException('Expected one application in the source manifest')
+        new File(root, 'AndroidManifest.xml').setText(source.substring(0, end) + declarations.toString() + source.substring(end), 'UTF-8')
+    }
+}
+// Source generation must precede manifest parsing as well as Java/Kotlin and lint consumers.
+tasks.configureEach {
+    if (name == 'preBuild' || name.toLowerCase().contains('manifest') || name.toLowerCase().contains('lint') ||
+        name.startsWith('compile') || name.startsWith('ksp') || name.startsWith('kapt')) {
+        dependsOn 'generateActivityProxies'
+    }
+}
+
+dependencies {
+    implementation 'org.apache.commons:commons-lang3:3.12.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'androidx.viewpager2:viewpager2:1.1.0-beta02'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel:2.8.7'
+    implementation 'androidx.lifecycle:lifecycle-livedata:2.8.7'
+    implementation files('../third_party/libxposed-102/classes.jar')
+}
+
+tasks.register('prepareApi100Runtime', Sync) {
+    dependsOn ':api100-runtime:assembleDebug'
+    from(project(':api100-runtime').layout.buildDirectory.file('outputs/apk/debug/api100-runtime-debug.apk')) { rename { 'api100-runtime.apk' } }
+    into layout.buildDirectory.dir('api100-assets')
+}
+// api100-assets is a generated asset source, so every asset merge and every lint analysis that
+// declares it as an input has to wait for the generating task. Release was missing this and failed
+// with an implicit-dependency error instead of building.
+tasks.configureEach {
+    if (name == 'mergeDebugAssets' || name == 'mergeReleaseAssets' || name.toLowerCase().contains('lint')) {
+        dependsOn 'prepareApi100Runtime'
+    }
+}

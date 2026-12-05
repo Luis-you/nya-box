@@ -1,0 +1,56 @@
+# 喵盒（nya-box）
+
+免 Root Android 应用容器框架。当前版本：**0.2.53-window-identity / 版本号 55**，宿主包名 `dev.kuangjia.container`。
+
+本仓库只保留框架 APK 的构建内容：宿主源码、API100 隔离运行时、固定第三方依赖、构建脚本和许可证。当前版本包含 Toast 窗口包名与 UID 不一致的修复，手机行为仍需自行验证。
+
+## 构建环境
+
+- Windows / PowerShell，JDK 17。
+- Android SDK：平台 36、构建工具 34.0.0、NDK `29.0.14206865`。
+- Gradle `8.9`、Android Gradle 插件 `8.7.2`、Kotlin `2.0.21`。
+- CMake `3.31.6` 和 Ninja `1.12.1` 由初始化脚本下载并校验。
+
+`compileSdk` 为 36，`targetSdk` 为 34，`minSdk` 为 28；构建 ARM64 与 x86_64。
+
+## 构建命令
+
+在仓库根目录运行：
+
+```powershell
+./tools/bootstrap.ps1
+./gradlew.bat :app:assembleDebug --console=plain
+```
+
+SDK 不在默认目录时，先指定实际位置：
+
+```powershell
+./tools/bootstrap.ps1 -AndroidSdk 'D:/Android/Sdk'
+```
+
+初始化脚本会生成本机 `local.properties`。第三方原生源码已包含，无需初始化子模块。
+
+构建结果：`app/build/outputs/apk/debug/app-debug.apk`。`api100-runtime` 会自动构建并作为内部资源放入宿主 APK，无需另行安装。
+
+可另行运行静态检查：
+
+```powershell
+./gradlew.bat :app:lintDebug --console=plain
+```
+
+调试包由构建机器的 Android 调试证书签名。仓库不包含签名私钥；跨机器构建不能保证与已有安装包同签名。
+
+## 目录
+
+| 目录 | 用途 |
+| --- | --- |
+| `app/` | 宿主界面、Java/Kotlin 运行时、JNI 桥接和资源 |
+| `api100-runtime/` | API100 隔离运行时构建模块 |
+| `third_party/` | 构建依赖源码、API102 接口包、固定版本信息和原始许可证 |
+| `gradle/` | Gradle Wrapper |
+| `tools/` | 工具链初始化脚本 |
+| `LICENSES/` | 随源码保留的第三方许可文本 |
+
+## 许可证
+
+项目按 GPL-3.0-or-later 分发；第三方组件保留原始许可证和版权说明，详见 `THIRD_PARTY_NOTICES.md`。Android/OEM 及应用兼容性以实际验证为准。

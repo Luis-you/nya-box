@@ -1,0 +1,11 @@
+<resources>
+<style name="Theme.Kuangjia.Manager" parent="Theme.Material3.DayNight.NoActionBar">
+<item name="colorPrimary">@color/ui_primary</item><item name="colorOnPrimary">@color/ui_onPrimary</item>
+<item name="colorPrimaryContainer">@color/ui_primaryContainer</item><item name="colorOnPrimaryContainer">@color/ui_onPrimaryContainer</item>
+<item name="colorSecondary">@color/ui_primary</item><item name="colorOnSecondary">@color/ui_onPrimary</item>
+<item name="colorSecondaryContainer">@color/ui_primaryContainer</item><item name="colorOnSecondaryContainer">@color/ui_onPrimaryContainer</item>
+<item name="colorSurface">@color/ui_surface</item><item name="colorOnSurface">@color/ui_onSurface</item>
+<item name="colorSurfaceVariant">@color/ui_surfaceVariant</item><item name="colorOnSurfaceVariant">@color/ui_onSurfaceVariant</item>
+<item name="colorOutline">@color/ui_outline</item><item name="android:windowBackground">@color/ui_surface</item>
+<item name="android:statusBarColor">@color/ui_surface</item><item name="android:navigationBarColor">@color/ui_surface</item>
+</style></resources>
