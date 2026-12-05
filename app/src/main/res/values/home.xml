@@ -2,4 +2,5 @@
 <style name="TextAppearance.Kuangjia.PageTitle" parent="TextAppearance.Material3.TitleLarge">
 <item name="android:textColor">@color/ui_onSurface</item>
 </style>
+<style name="TextAppearance.Nya.SettingsTitle" parent="TextAppearance.Material3.HeadlineMedium"><item name="android:textColor">@color/ui_onSurface</item></style>
 </resources>

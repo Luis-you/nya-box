@@ -9,4 +9,26 @@
 <color name="ui_onSurfaceVariant">#B9BBC8</color>
 <color name="ui_outline">#A3A4B1</color>
 <color name="ui_card">#24252F</color>
+<color name="ui_secondary">#BEC6DC</color>
+<color name="ui_onSecondary">#283141</color>
+<color name="ui_secondaryContainer">#3E4759</color>
+<color name="ui_onSecondaryContainer">#DAE2F9</color>
+<color name="ui_tertiary">#DDBCE1</color>
+<color name="ui_onTertiary">#3F2845</color>
+<color name="ui_tertiaryContainer">#573E5C</color>
+<color name="ui_onTertiaryContainer">#FAD8FD</color>
+<color name="ui_outlineVariant">#46464F</color>
+<color name="ui_surfaceContainer">#202129</color>
+<color name="ui_surfaceContainerHigh">#2A2B33</color>
+<color name="ui_surfaceContainerHighest">#35363E</color>
+<color name="ui_surfaceContainerLowest">#11121A</color>
+<color name="ui_surfaceBright">#3B3B43</color>
+<color name="ui_surfaceDim">#191A22</color>
+<color name="ui_inverseSurface">#E7E7EF</color>
+<color name="ui_inverseOnSurface">#303038</color>
+<color name="ui_inversePrimary">#505F91</color>
+<color name="ui_error">#FFB4AB</color>
+<color name="ui_onError">#690005</color>
+<color name="ui_errorContainer">#93000A</color>
+<color name="ui_onErrorContainer">#FFDAD6</color>
 </resources>

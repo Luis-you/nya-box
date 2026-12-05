@@ -24,3 +24,7 @@ API102 的 `classes.jar` 来自官方 `io.github.libxposed:api:102.0.0` AAR；�
 API100 保留独立源码并编译为宿主内部 APK 资源。XSharedPreferences、资源与 Hook 桥接使用项目自身实现，未引入第二套 Hook 引擎。
 
 仓库不包含用户游戏或用户模块。分发构建结果时，应同时提供本项目对应源码、构建脚本和以上许可说明。
+
+## 管理界面动态配色（0.2.56）
+
+Material Color Utilities固定提交`158b9c185a25c53fddd051cba811d542e6b94d68`，Apache-2.0，28份必需Java源码保存在`third_party/material-color-utilities`；原版权保留，仅重定位包名并移除无运行时语义的Error Prone注解。支持2021/2025规范及Tonal Spot/Vibrant/Expressive/Neutral。Android颜色资源加载沿Material Components 1.12.0的两份Apache-2.0源码，位于`third_party/material-color-loader`；使用管理Activity独立ResourcesLoader，不修改guest资源。具体出处见各目录ORIGIN.md。

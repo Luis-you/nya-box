@@ -53,5 +53,26 @@
     "url": "https://github.com/JingMatrix/libxposed-api",
     "commit": "a42f85d06eac3373d266a534ab3b31a584b30774",
     "license": "Apache-2.0"
+  },
+  "material_color_utilities": {
+    "url": "https://github.com/material-foundation/material-color-utilities",
+    "commit": "158b9c185a25c53fddd051cba811d542e6b94d68",
+    "license": "Apache-2.0",
+    "patches": [
+      "Relocate short Java packages under dev.kuangjia.container.palette",
+      "Remove source-only Error Prone annotations"
+    ]
+  },
+  "material_color_loader": {
+    "url": "https://github.com/material-components/material-components-android",
+    "tag": "1.12.0",
+    "license": "Apache-2.0",
+    "files": [
+      "ColorResourcesLoaderCreator.java",
+      "ColorResourcesTableCreator.java"
+    ],
+    "patches": [
+      "Relocate package under dev.kuangjia.container.colorloader"
+    ]
   }
 }

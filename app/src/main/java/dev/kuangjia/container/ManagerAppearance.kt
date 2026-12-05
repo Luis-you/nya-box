@@ -1,0 +1,75 @@
+package dev.kuangjia.container
+
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
+import android.util.Log
+import android.view.ContextThemeWrapper
+import dev.kuangjia.container.colorloader.ManagerColorLoader
+import dev.kuangjia.container.palette.dynamiccolor.ColorSpec.SpecVersion
+import dev.kuangjia.container.palette.dynamiccolor.DynamicScheme
+import dev.kuangjia.container.palette.hct.Hct
+import dev.kuangjia.container.palette.scheme.*
+import kotlin.math.roundToInt
+
+internal object ManagerAppearance {
+    data class Applied(val context: Context, val values: ManagerPreferences.Values, val seed: Int, val colorsApplied: Boolean)
+    fun seed(context: Context, values: ManagerPreferences.Values): Int {
+        ManagerPreferences.parseColor(values.accent)?.let { return it }
+        return if (Build.VERSION.SDK_INT >= 31) context.getColor(android.R.color.system_accent1_500)
+        else 0xff505f91.toInt()
+    }
+    fun scheme(values: ManagerPreferences.Values, seed: Int, dark: Boolean): DynamicScheme {
+        val hct = Hct.fromInt(seed)
+        val spec = if (values.spec == 2021) SpecVersion.SPEC_2021 else SpecVersion.SPEC_2025
+        val phone = DynamicScheme.Platform.PHONE
+        return when (values.palette) {
+            "vibrant" -> SchemeVibrant(hct, dark, 0.0, spec, phone)
+            "expressive" -> SchemeExpressive(hct, dark, 0.0, spec, phone)
+            "neutral" -> SchemeNeutral(hct, dark, 0.0, spec, phone)
+            else -> SchemeTonalSpot(hct, dark, 0.0, spec, phone)
+        }
+    }
+    fun wrap(base: Context): Applied {
+        val values = ManagerPreferences.read(base)
+        val seed = seed(base, values)
+        val original = base.resources.configuration
+        val config = Configuration()
+        if (values.mode != -1) config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+            if (values.mode == 2) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        val factor = values.scale / 100f
+        if (values.scale != 100) {
+            config.densityDpi = (original.densityDpi * factor).roundToInt()
+            config.screenWidthDp = (original.screenWidthDp / factor).roundToInt()
+            config.screenHeightDp = (original.screenHeightDp / factor).roundToInt()
+            config.smallestScreenWidthDp = (original.smallestScreenWidthDp / factor).roundToInt()
+        }
+        // A wrapper with its own override configuration gives this Activity its own Resources.
+        val context = ContextThemeWrapper(base, R.style.Theme_Kuangjia_Manager)
+        context.applyOverrideConfiguration(config)
+        val applied = if (Build.VERSION.SDK_INT >= 30) try {
+            val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            val colors = scheme(values, seed, dark)
+            ManagerColorLoader.apply(context, colorMap(colors))
+        } catch (failure: Exception) { Log.w("NyaTheme", "Manager colors unavailable", failure); false } else false
+        return Applied(context, values, seed, applied)
+    }
+    internal fun colorMap(s: DynamicScheme): Map<Int, Int> = linkedMapOf(
+        R.color.ui_primary to s.primary, R.color.ui_onPrimary to s.onPrimary,
+        R.color.ui_primaryContainer to s.primaryContainer, R.color.ui_onPrimaryContainer to s.onPrimaryContainer,
+        R.color.ui_secondary to s.secondary, R.color.ui_onSecondary to s.onSecondary,
+        R.color.ui_secondaryContainer to s.secondaryContainer, R.color.ui_onSecondaryContainer to s.onSecondaryContainer,
+        R.color.ui_tertiary to s.tertiary, R.color.ui_onTertiary to s.onTertiary,
+        R.color.ui_tertiaryContainer to s.tertiaryContainer, R.color.ui_onTertiaryContainer to s.onTertiaryContainer,
+        R.color.ui_surface to s.surface, R.color.ui_onSurface to s.onSurface,
+        R.color.ui_surfaceVariant to s.surfaceContainerHighest, R.color.ui_onSurfaceVariant to s.onSurfaceVariant,
+        R.color.ui_outline to s.outline, R.color.ui_outlineVariant to s.outlineVariant,
+        R.color.ui_card to s.surfaceContainerLow, R.color.ui_surfaceContainer to s.surfaceContainer,
+        R.color.ui_surfaceContainerHigh to s.surfaceContainerHigh, R.color.ui_surfaceContainerHighest to s.surfaceContainerHighest,
+        R.color.ui_surfaceContainerLowest to s.surfaceContainerLowest, R.color.ui_surfaceBright to s.surfaceBright,
+        R.color.ui_surfaceDim to s.surfaceDim, R.color.ui_inverseSurface to s.inverseSurface,
+        R.color.ui_inverseOnSurface to s.inverseOnSurface, R.color.ui_inversePrimary to s.inversePrimary,
+        R.color.ui_error to s.error, R.color.ui_onError to s.onError,
+        R.color.ui_errorContainer to s.errorContainer, R.color.ui_onErrorContainer to s.onErrorContainer
+    )
+}

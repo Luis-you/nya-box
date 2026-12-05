@@ -7,18 +7,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.snackbar.Snackbar
 
 /** Shared destination for the home and settings About entries. */
-class AboutActivity : AppCompatActivity() {
+class AboutActivity : ManagerActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        delegate.localNightMode = getSharedPreferences("manager-ui", MODE_PRIVATE)
-            .getInt("theme", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_about)

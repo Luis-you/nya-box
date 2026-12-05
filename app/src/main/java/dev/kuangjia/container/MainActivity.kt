@@ -6,10 +6,7 @@ import android.graphics.Typeface
 import android.os.*
 import android.view.*
 import android.widget.*
-import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
@@ -20,7 +17,6 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
@@ -30,7 +26,7 @@ import android.text.TextWatcher
 import dev.kuangjia.container.store.InstalledApk
 import dev.kuangjia.container.store.PackageRecord
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ManagerActivity() {
     private lateinit var model: ManagerModel
     private lateinit var toolbar: MaterialToolbar
     private lateinit var navigation: BottomNavigationView
@@ -56,7 +52,6 @@ class MainActivity : AppCompatActivity() {
     private fun dp(value: Int)=(value*resources.displayMetrics.density).toInt()
     private fun color(id: Int)=getColor(id)
     override fun onCreate(state: Bundle?) {
-        delegate.localNightMode=getSharedPreferences("manager-ui",MODE_PRIVATE).getInt("theme",AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         super.onCreate(state)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false)
         model=ViewModelProvider(this)[ManagerModel::class.java]
@@ -71,13 +66,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         buildShell()
-        onBackPressedDispatcher.addCallback(this,object: OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                when { model.detail!=null -> model.closeDetail(); model.page!=ManagerPage.HOME -> selectPage(ManagerPage.HOME); else -> finish() }
-            }
-        })
         model.changed.observe(this) { update() }
         model.ensureLoaded()
+    }
+    override fun canNavigateBack() = ::model.isInitialized && (model.detail!=null || model.page!=ManagerPage.HOME)
+    override fun allowEdgeBack() = canNavigateBack() && !model.busy && !model.installedApps.isOpen
+    override fun navigateBack() {
+        when { model.detail!=null -> model.closeDetail(); model.page!=ManagerPage.HOME -> selectPage(ManagerPage.HOME); else -> finish() }
     }
     override fun onResume() { super.onResume(); if(::model.isInitialized) model.refreshExitInfo() }
     override fun onSaveInstanceState(out: Bundle) {
@@ -179,26 +174,27 @@ class MainActivity : AppCompatActivity() {
         renderPageShell()
         if(model.choice!=null && dialog?.isShowing!=true) {
             val choice=model.choice!!
-            dialog=MaterialAlertDialogBuilder(this).setTitle("选择启动入口").setItems(choice.labels.toTypedArray()) { _,index ->
+            dialog=ManagerDialogBuilder(this).setTitle("选择启动入口").setItems(choice.labels.toTypedArray()) { _,index ->
                 model.choice=null; model.launch(choice.name,component=choice.components[index],purpose=choice.purpose)
             }.setNegativeButton("取消") { _,_-> model.choice=null }.setOnCancelListener { model.choice=null }.show()
         }
         if(model.showHistory && dialog?.isShowing!=true) {
             model.showHistory=false
-            dialog=MaterialAlertDialogBuilder(this).setTitle("历史会话 · 最新在前")
+            dialog=ManagerDialogBuilder(this).setTitle("历史会话 · 最新在前")
                 .setItems(model.history.toTypedArray()) { _,i -> model.diagnostics(model.history[i]) }
                 .setPositiveButton("关闭",null).apply { if(model.history.isEmpty()) setMessage("暂无历史会话") }.show()
         }
     }
     private fun renderPageShell() {
         if(!::navigation.isInitialized || model.detail!=null) return
+        refreshBackNavigation()
         toolbar.navigationIcon=null; toolbar.menu.clear()
         val home=model.page==ManagerPage.HOME
-        toolbar.menu.add(if(home) "刷新状态" else "刷新列表").apply {
+        if(model.page!=ManagerPage.SETTINGS) toolbar.menu.add(if(home) "刷新状态" else "刷新列表").apply {
             isEnabled=!model.busy
             setOnMenuItemClickListener { if(home) model.refreshExitInfo() else model.refresh(); true }
         }
-        toolbar.menu.add("主题设置").apply {
+        if(model.page!=ManagerPage.SETTINGS) toolbar.menu.add("主题设置").apply {
             setIcon(R.drawable.ic_moon); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             isEnabled=!model.busy; setOnMenuItemClickListener { showTheme(); true }
         }
@@ -207,9 +203,9 @@ class MainActivity : AppCompatActivity() {
             ManagerPage.HOME -> "框架状态与运行环境"
             ManagerPage.APPS -> "你的应用，独立管理"
             ManagerPage.MODULES -> "选择作用域，让模块生效"
-            ManagerPage.SETTINGS -> "偏好设置与诊断"
+            ManagerPage.SETTINGS -> "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         }
-        toolbar.setTitleTextAppearance(this,R.style.TextAppearance_Kuangjia_PageTitle)
+        toolbar.setTitleTextAppearance(this,if(model.page==ManagerPage.SETTINGS) R.style.TextAppearance_Nya_SettingsTitle else R.style.TextAppearance_Kuangjia_PageTitle)
         toolbar.minimumHeight=dp(80)
         toolbar.layoutParams=toolbar.layoutParams.apply { height=ViewGroup.LayoutParams.WRAP_CONTENT }
         toolbar.setPadding(0,0,0,0)
@@ -225,7 +221,7 @@ class MainActivity : AppCompatActivity() {
         model.inventory.enabledModules?.let { badge.number=it }
     }
     private fun chooseImportSource() {
-        dialog=MaterialAlertDialogBuilder(this).setTitle("导入 APK")
+        dialog=ManagerDialogBuilder(this).setTitle("导入 APK")
             .setItems(arrayOf("已安装应用", "文件管理器")) { _,index ->
                 if (!model.busy) {
                     if (index == 0) model.showInstalledApps()
@@ -267,7 +263,7 @@ class MainActivity : AppCompatActivity() {
                 layoutManager=LinearLayoutManager(this@MainActivity); adapter=installedList
                 clipToPadding=false
             },LinearLayout.LayoutParams(-1,(resources.displayMetrics.heightPixels/3).coerceAtLeast(dp(120))))
-            installedDialog=MaterialAlertDialogBuilder(this).setTitle("选择已安装应用").setView(body)
+            installedDialog=ManagerDialogBuilder(this).setTitle("选择已安装应用").setView(body)
                 .setNegativeButton("取消") { _,_-> model.closeInstalledApps() }
                 .setOnCancelListener { model.closeInstalledApps() }.create()
             installedDialog!!.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -320,6 +316,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private fun showDetail() {
+        refreshBackNavigation()
         val report=model.detail ?: return
         if(detailView==null) {
             rememberScroll()
@@ -425,11 +422,11 @@ class MainActivity : AppCompatActivity() {
         }
         override fun getItemCount()=when(page) {
             ManagerPage.HOME -> 5
-            ManagerPage.SETTINGS -> 6
+            ManagerPage.SETTINGS -> 14
             else -> rows.size.coerceAtLeast(1)
         }
         override fun onCreateViewHolder(parent: ViewGroup,type: Int): Holder {
-            val body=column().apply { setPadding(dp(20),dp(16),dp(20),dp(16)) }
+            val body=column().apply { val gap=if(appearance.compact) 10 else 16; setPadding(dp(20),dp(gap),dp(20),dp(gap)) }
             val card=MaterialCardView(this@MainActivity).apply {
                 radius=dp(24).toFloat(); cardElevation=0f; strokeWidth=0
                 setCardBackgroundColor(color(R.color.ui_card))
@@ -441,10 +438,11 @@ class MainActivity : AppCompatActivity() {
         override fun onBindViewHolder(holder: Holder,position: Int) {
             val body=holder.body; body.removeAllViews(); holder.card.setOnClickListener(null)
             holder.card.isClickable=false; holder.card.isFocusable=false
-            body.setPadding(dp(20),dp(16),dp(20),dp(16))
+            val verticalGap=if(appearance.compact) 10 else 16
+            body.setPadding(dp(20),dp(verticalGap),dp(20),dp(verticalGap))
             holder.card.setCardBackgroundColor(color(R.color.ui_card))
             if(page==ManagerPage.HOME) { home(holder,position); return }
-            if(page==ManagerPage.SETTINGS) { settings(body,position); return }
+            if(page==ManagerPage.SETTINGS) { settings(holder,position); return }
             if(rows.isEmpty()) {
                 body.setPadding(dp(24),dp(48),dp(24),dp(48))
                 body.addView(ImageView(this@MainActivity).apply { setImageResource(if(page==ManagerPage.APPS) R.drawable.ic_apps else R.drawable.ic_modules); imageTintList=android.content.res.ColorStateList.valueOf(color(R.color.ui_primary)) },LinearLayout.LayoutParams(-1,dp(56)))
@@ -478,10 +476,10 @@ class MainActivity : AppCompatActivity() {
         if(item.record.module==null) popup.menu.add("选择启动入口").setOnMenuItemClickListener { model.launch(item.record.name,true); true }
         else popup.menu.add("打开模块设置").setOnMenuItemClickListener { model.launch(item.record.name,purpose=dev.kuangjia.container.store.LaunchPurpose.MODULE_SETTINGS); true }
         popup.menu.add("应用详情").setOnMenuItemClickListener {
-            dialog=MaterialAlertDialogBuilder(this).setTitle(item.title).setMessage("${item.record.name}\n版本 ${item.record.version}\nABI ${item.record.abis.joinToString().ifEmpty { "无原生库" }}\nSHA-256\n${item.record.sha256}").setPositiveButton("关闭",null).show(); true
+            dialog=ManagerDialogBuilder(this).setTitle(item.title).setMessage("${item.record.name}\n版本 ${item.record.version}\nABI ${item.record.abis.joinToString().ifEmpty { "无原生库" }}\nSHA-256\n${item.record.sha256}").setPositiveButton("关闭",null).show(); true
         }
         popup.menu.add("卸载").setOnMenuItemClickListener {
-            dialog=MaterialAlertDialogBuilder(this).setTitle("卸载 ${item.title}？").setMessage("将删除该应用的容器数据，此操作无法撤销。")
+            dialog=ManagerDialogBuilder(this).setTitle("卸载 ${item.title}？").setMessage("将删除该应用的容器数据，此操作无法撤销。")
                 .setNegativeButton("取消",null).setPositiveButton("卸载") { _,_->model.remove(item.record) }.show(); true
         }
         popup.show()
@@ -489,18 +487,13 @@ class MainActivity : AppCompatActivity() {
     private fun scope(item: ManagerItem) {
         val record=item.record; val spec=record.module ?: return
         val choices=model.items.filter { it.record.module==null && (!spec.staticScope || it.record.name in spec.declared) }
-        if(choices.isEmpty()) { dialog=MaterialAlertDialogBuilder(this).setTitle("暂无可选应用").setMessage("请先导入模块声明支持的应用。\n${spec.declared.joinToString("\n")}").setPositiveButton("知道了",null).show(); return }
+        if(choices.isEmpty()) { dialog=ManagerDialogBuilder(this).setTitle("暂无可选应用").setMessage("请先导入模块声明支持的应用。\n${spec.declared.joinToString("\n")}").setPositiveButton("知道了",null).show(); return }
         val checked=choices.map { it.record.name in record.selected }.toBooleanArray()
-        dialog=MaterialAlertDialogBuilder(this).setTitle("${item.title} · 作用域")
+        dialog=ManagerDialogBuilder(this).setTitle("${item.title} · 作用域")
             .setMultiChoiceItems(choices.map { "${it.title}\n${it.record.name}" }.toTypedArray(),checked) { _,i,value -> checked[i]=value }
             .setNegativeButton("取消",null).setPositiveButton("保存") { _,_-> model.configure(record,record.enabled,choices.filterIndexed { i,_->checked[i] }.map { it.record.name }.toSet()) }.show()
     }
-    private fun showTheme() {
-        val modes=intArrayOf(-1,1,2); val prefs=getSharedPreferences("manager-ui",MODE_PRIVATE)
-        dialog=MaterialAlertDialogBuilder(this).setTitle("主题").setSingleChoiceItems(arrayOf("跟随系统","浅色","深色"),modes.indexOf(prefs.getInt("theme",-1))) { d,i ->
-            prefs.edit().putInt("theme",modes[i]).apply(); d.dismiss(); delegate.localNightMode=modes[i]
-        }.setNegativeButton("取消",null).show()
-    }
+    private fun showTheme() { startActivity(Intent(this,ThemeSettingsActivity::class.java)) }
     private fun showAbout() {
         startActivity(Intent(this,AboutActivity::class.java))
     }
@@ -580,25 +573,51 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(20),dp(8),dp(20),dp(8)); minHeight=dp(64)
         },LinearLayout.LayoutParams(-1,-2))
     }
-    private fun settings(body: LinearLayout,index: Int) {
+    private fun settings(holder: Holder,index: Int) {
+        val ui=PreferenceViews(this)
+        val body=holder.body
+        body.setPadding(0,0,0,0)
+        val headings=mapOf(0 to "主题",4 to "运行管理",7 to "诊断",11 to "应用")
+        holder.card.layoutParams=(holder.card.layoutParams as RecyclerView.LayoutParams).apply { bottomMargin=dp(2) }
+        if(index in headings) {
+            holder.card.setCardBackgroundColor(android.graphics.Color.TRANSPARENT)
+            body.addView(ui.heading(headings.getValue(index)))
+            return
+        }
+        ui.shape(holder.card,index in setOf(1,5,8,12),index in setOf(3,6,10,13))
+        fun row(title: String, summary: String, icon: Int, value: String?=null,
+                checked: Boolean?=null, action: (() -> Unit)?=null, changed: ((Boolean) -> Unit)?=null) {
+            body.addView(ui.row(title,summary,icon,value,checked,!model.busy,action,changed).content)
+        }
         when(index) {
-            0 -> { body.addView(text("外观",20f)); body.addView(text("淡紫蓝 · Material 3",14f,true)); body.addView(action("主题设置") { showTheme() }) }
-            1 -> {
-                body.addView(text("运行管理",20f)); body.addView(text("一次只运行一个应用",14f,true))
-                body.addView(action("停止运行中的应用") { model.stop() })
-                body.addView(action("清理旧安装包和原生库缓存") {
-                    dialog=MaterialAlertDialogBuilder(this).setTitle("清理旧版本文件？")
-                        .setMessage("将停止当前运行的应用，删除未被索引引用的旧 APK、临时包及已知的旧版本原生库缓存。当前版本及保留的一份更新恢复版本、游戏存档和模块设置会保留。")
-                        .setNegativeButton("取消",null).setPositiveButton("停止并清理") { _,_-> model.cleanOldApks() }.show()
+            1 -> row("界面风格","选择管理界面的列表间距",R.drawable.ic_style,
+                if(appearance.compact) "紧凑" else "Material",action={
+                    dialog=ManagerDialogBuilder(this).setTitle("界面风格")
+                        .setSingleChoiceItems(arrayOf("Material · 舒展","紧凑 · 较小间距"),if(appearance.compact) 1 else 0) { d,i ->
+                            d.dismiss(); ManagerPreferences.update(this) { putBoolean("compact",i==1) }; recreate()
+                        }.setNegativeButton("取消",null).show()
                 })
-            }
-            2 -> { body.addView(text("诊断",20f)); body.addView(action("查看最近一次诊断") { model.diagnostics() }); body.addView(action("历史会话") { model.histories() }) }
-            3 -> { body.addView(text("高级诊断",20f)); body.addView(MaterialSwitch(this).apply {
-                text="下一次启动采集输入卡顿"; minHeight=dp(48); isChecked=model.sampleInput; isEnabled=!model.busy
-                setOnCheckedChangeListener { _,v -> model.sampleInput=v }
-            }); body.addView(text("默认关闭，仅采集一次；不记录输入文字。",13f,true)) }
-            4 -> homeLink(body,"关于框架",R.drawable.ic_info) { showAbout() }
-            5 -> { body.addView(text("兼容说明",20f)); body.addView(text("系统与模块兼容性以实际测试结果为准。模块回调完成不代表菜单已加载；多进程及全部模块能力尚未覆盖。",14f,true)) }
+            2 -> row("主题设置","主题模式、强调色、调色板风格等",R.drawable.ic_palette,action={ showTheme() })
+            3 -> row("点按劫持缓解","屏蔽管理界面被遮挡时的触摸事件",R.drawable.ic_shield,
+                checked=appearance.blockObscured,changed={ enabled ->
+                    ManagerPreferences.update(this) { putBoolean("block-obscured",enabled) }; recreate()
+                })
+            5 -> row("停止运行中的应用","结束当前运行的导入应用",R.drawable.ic_play,action={ model.stop() })
+            6 -> row("清理旧版本文件","保留当前版本、恢复基线和应用数据",R.drawable.ic_clean,action={
+                dialog=ManagerDialogBuilder(this).setTitle("清理旧版本文件？")
+                    .setMessage("将停止当前运行的应用，删除未被索引引用的旧 APK、临时包及已知的旧版本原生库缓存。当前版本及保留的一份更新恢复版本、游戏存档和模块设置会保留。")
+                    .setNegativeButton("取消",null).setPositiveButton("停止并清理") { _,_-> model.cleanOldApks() }.show()
+            })
+            8 -> row("最近一次诊断","查看并导出完整会话记录",R.drawable.ic_log,action={ model.diagnostics() })
+            9 -> row("历史会话","查看此前的启动与退出记录",R.drawable.ic_log,action={ model.histories() })
+            10 -> row("采集输入卡顿","下一次启动采集一次，不记录输入文字",R.drawable.ic_bug_report,
+                checked=model.sampleInput,changed={ model.sampleInput=it })
+            12 -> row("关于喵盒","版本信息、错误报告与项目主页",R.drawable.ic_info,action={ showAbout() })
+            13 -> row("兼容说明","查看当前框架能力与验证范围",R.drawable.ic_info,action={
+                dialog=ManagerDialogBuilder(this).setTitle("兼容说明")
+                    .setMessage("系统与模块兼容性以实际测试结果为准。模块回调完成不代表菜单已加载；多进程及全部模块能力尚未覆盖。")
+                    .setPositiveButton("知道了",null).show()
+            })
         }
     }
 }
