@@ -531,7 +531,7 @@ class MainActivity : ManagerActivity() {
         }
         override fun getItemCount()=when(page) {
             ManagerPage.HOME -> 5
-            ManagerPage.SETTINGS -> 14
+            ManagerPage.SETTINGS -> 15
             else -> rows.size.coerceAtLeast(1)
         }
         override fun onCreateViewHolder(parent: ViewGroup,type: Int): Holder {
@@ -713,7 +713,7 @@ class MainActivity : ManagerActivity() {
     private fun bindSettingState(holder: Holder,index: Int) {
         holder.preference?.bind(!model.busy, when(index) {
             3 -> appearance.blockObscured
-            10 -> model.sampleInput
+            11 -> model.sampleInput
             else -> null
         })
     }
@@ -722,14 +722,14 @@ class MainActivity : ManagerActivity() {
         val ui=PreferenceViews(this)
         val body=holder.body
         body.setPadding(0,0,0,0)
-        val headings=mapOf(0 to "主题",4 to "运行管理",7 to "诊断",11 to "应用")
+        val headings=mapOf(0 to "主题",4 to "运行管理",7 to "诊断",12 to "应用")
         holder.card.layoutParams=(holder.card.layoutParams as RecyclerView.LayoutParams).apply { bottomMargin=dp(2) }
         if(index in headings) {
             holder.card.setCardBackgroundColor(android.graphics.Color.TRANSPARENT)
             body.addView(ui.heading(headings.getValue(index)))
             return
         }
-        ui.shape(holder.card,index in setOf(1,5,8,12),index in setOf(3,6,10,13))
+        ui.shape(holder.card,index in setOf(1,5,8,13),index in setOf(3,6,11,14))
         fun row(title: String, summary: String, icon: Int, value: String?=null,
                 checked: Boolean?=null, action: (() -> Unit)?=null, changed: ((Boolean) -> Unit)?=null,
                 animatedToggle: Boolean=false) {
@@ -758,10 +758,15 @@ class MainActivity : ManagerActivity() {
             })
             8 -> row("最近一次诊断","查看并导出完整会话记录",R.drawable.ic_log,action={ model.diagnostics() })
             9 -> row("历史会话","查看此前的启动与退出记录",R.drawable.ic_log,action={ model.histories() })
-            10 -> row("采集输入卡顿","下一次启动采集一次，不记录输入文字",R.drawable.ic_bug_report,
+            10 -> row("清理历史会话","删除已结束的会话记录和日志",R.drawable.ic_clean,action={
+                dialog=ManagerDialogBuilder(this).setTitle("是否清理历史会话？")
+                    .setMessage("将清理已结束的会话记录和日志，正在运行的会话会保留。")
+                    .setNegativeButton("取消",null).setPositiveButton("清理") { _,_-> model.clearHistories() }.show()
+            })
+            11 -> row("采集输入卡顿","下一次启动采集一次，不记录输入文字",R.drawable.ic_bug_report,
                 checked=model.sampleInput,changed={ model.sampleInput=it })
-            12 -> row("关于喵盒","版本信息、错误报告与项目主页",R.drawable.ic_info,action={ showAbout() })
-            13 -> row("兼容说明","查看当前框架能力与验证范围",R.drawable.ic_info,action={
+            13 -> row("关于喵盒","版本信息、错误报告与项目主页",R.drawable.ic_info,action={ showAbout() })
+            14 -> row("兼容说明","查看当前框架能力与验证范围",R.drawable.ic_info,action={
                 dialog=ManagerDialogBuilder(this).setTitle("兼容说明")
                     .setMessage("系统与模块兼容性以实际测试结果为准。模块回调完成不代表菜单已加载；多进程及全部模块能力尚未覆盖。")
                     .setPositiveButton("知道了",null).show()

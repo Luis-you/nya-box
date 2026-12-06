@@ -211,6 +211,12 @@ class ManagerModel(app: Application) : AndroidViewModel(app) {
         val sessions=LaunchSessions.history(context)
         post { history=sessions; showHistory=true }; ""
     }
+    fun clearHistories() = operation("正在清理历史会话…",false) {
+        val result=LaunchSessions.clearHistory(context)
+        val remaining=LaunchSessions.history(context)
+        post { history=remaining; showHistory=false }
+        result.summary()
+    }
     fun closeDetail() { detail=null; notifyUi() }
     fun export(uri: Uri) {
         val text=exportText ?: run { message="导出内容已失效，请重新打开诊断"; notifyUi(); return }

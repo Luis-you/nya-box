@@ -42,7 +42,7 @@ object LaunchSessions {
             dev.kuangjia.container.store.LaunchPurpose.valueOf(metadata.optString("purpose",
                 dev.kuangjia.container.store.LaunchPurpose.APPLICATION.name)))
     }
-    @JvmOverloads fun begin(context: Context,pkg: String,entry: String,purpose: dev.kuangjia.container.store.LaunchPurpose = dev.kuangjia.container.store.LaunchPurpose.APPLICATION): String {
+    @Synchronized @JvmOverloads fun begin(context: Context,pkg: String,entry: String,purpose: dev.kuangjia.container.store.LaunchPurpose = dev.kuangjia.container.store.LaunchPurpose.APPLICATION): String {
         val id=UUID.randomUUID().toString(); val record=PackageStore(context).find(pkg)
         val metadata=JSONObject().put("id",id).put("start",System.currentTimeMillis()).put("package",pkg).put("entry",entry)
             .put("purpose",purpose.name).put("container",BuildConfig.VERSION_NAME).put("gameVersion",record.version).put("gameSha256",record.sha256)
@@ -77,9 +77,10 @@ object LaunchSessions {
     }
     @JvmOverloads fun matches(pid: Int, process: String, time: Long, expectedPid: Int, expectedProcess: String, start: Long, before: Long = Long.MAX_VALUE) =
         pid==expectedPid && process==expectedProcess && time>=start && time<before
-    fun collect(context: Context,id: String) {
+    @Synchronized fun collect(context: Context,id: String) {
         runCatching {
-            val dir=directory(context,id); val output=File(dir,"exit.txt")
+            val dir=SessionHistory.existing(File(context.filesDir,"sessions"),id) ?: return
+            val output=File(dir,"exit.txt")
             val pid=File(dir,"pid").takeIf { it.exists() }?.readText()?.toIntOrNull()
             if(pid==null) { output.writeText("退出原因不可取得：未登记 guest PID"); return }
             val stopped=File(dir,"stop-requested").exists()
@@ -135,11 +136,21 @@ object LaunchSessions {
     fun refreshLatest(context: Context) {
         File(root(context),"latest").takeIf { it.exists() }?.readText()?.let { collect(context,it) }
     }
-    fun history(context: Context): List<String> = root(context).listFiles().orEmpty().filter { it.isDirectory && File(it,"session.json").exists() }
-        .sortedByDescending { File(it,"session.json").lastModified() }.map { it.name }
-    fun report(context: Context,id: String): String {
+    @Synchronized fun history(context: Context): List<String> {
+        val base=File(context.filesDir,"sessions")
+        return base.listFiles().orEmpty().filter { SessionHistory.existing(base,it.name)!=null }
+            .sortedByDescending { File(it,"session.json").lastModified() }.map { it.name }
+    }
+    @Synchronized internal fun clearHistory(context: Context): SessionHistory.Result {
+        val processes=context.getSystemService(ActivityManager::class.java).runningAppProcesses
+            ?: error("当前运行状态暂不可确认，未清理")
+        val guestRunning=processes.any { it.uid==Process.myUid() && it.processName=="${context.packageName}:guest" }
+        val active=watched.filterValues { it.isBinderAlive }.keys
+        return SessionHistory.clear(File(context.filesDir,"sessions"),active,guestRunning,RuntimeLog::clearSession)
+    }
+    @Synchronized fun report(context: Context,id: String): String {
         collect(context,id)
-        val dir=directory(context,id)
+        val dir=SessionHistory.existing(File(context.filesDir,"sessions"),id) ?: return "该会话已清理或不存在"
         return "launcher-inspection (current inventory)\n${PackageStore(context).launcherReport()}\n\n" +
             listOf("session.json", "control.log", "guest.log", "exit.txt").joinToString("\n\n") { name ->
                 val file = File(dir, name)

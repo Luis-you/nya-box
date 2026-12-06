@@ -7,13 +7,20 @@ import java.io.File
 object RuntimeLog {
     private var file: File? = null
     private var sessionLog: SessionLog? = null
+    private var sessionId: String? = null
 
     @Synchronized fun session(context: Context, id: String, process: String) {
         sessionLog = null
+        sessionId = null
         runCatching {
             require(id.matches(Regex("[a-zA-Z0-9-]+")) && process in setOf("guest", "control"))
             sessionLog = SessionLog(File(context.filesDir, "sessions/$id/$process.log").apply { parentFile!!.mkdirs() })
+            sessionId = id
         }
+    }
+
+    @Synchronized internal fun clearSession(id: String) {
+        if (sessionId == id) { sessionLog = null; sessionId = null }
     }
 
     @Synchronized fun init(context: Context) {
