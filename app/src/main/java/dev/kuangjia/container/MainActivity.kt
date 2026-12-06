@@ -410,7 +410,10 @@ class MainActivity : ManagerActivity() {
             super.onViewRecycled(holder)
         }
     }
-    private inner class Holder(val card: MaterialCardView,val body: LinearLayout): RecyclerView.ViewHolder(card)
+    private inner class Holder(val card: MaterialCardView,val body: LinearLayout): RecyclerView.ViewHolder(card) {
+        var settingPosition = RecyclerView.NO_POSITION
+        var preference: PreferenceViews.Row? = null
+    }
     private inner class Cards(val page: ManagerPage): RecyclerView.Adapter<Holder>() {
         var rows=emptyList<ManagerItem>(); private set
         fun refresh() {
@@ -422,7 +425,10 @@ class MainActivity : ManagerActivity() {
             }
             val currentCount=itemCount
             val common=minOf(previousCount,currentCount)
-            if(common>0) notifyItemRangeChanged(0,common)
+            if(common>0) {
+                if(page==ManagerPage.SETTINGS) notifyItemRangeChanged(0,common,ManagerPage.SETTINGS)
+                else notifyItemRangeChanged(0,common)
+            }
             if(previousCount>currentCount) notifyItemRangeRemoved(currentCount,previousCount-currentCount)
             if(currentCount>previousCount) notifyItemRangeInserted(previousCount,currentCount-previousCount)
         }
@@ -441,7 +447,14 @@ class MainActivity : ManagerActivity() {
             }
             return Holder(card,body)
         }
+        override fun onBindViewHolder(holder: Holder,position: Int,payloads: MutableList<Any>) {
+            if(page==ManagerPage.SETTINGS && holder.settingPosition==position &&
+                payloads.contains(ManagerPage.SETTINGS)) {
+                bindSettingState(holder,position)
+            } else onBindViewHolder(holder,position)
+        }
         override fun onBindViewHolder(holder: Holder,position: Int) {
+            holder.settingPosition=RecyclerView.NO_POSITION; holder.preference=null
             val body=holder.body; body.removeAllViews(); holder.card.setOnClickListener(null)
             holder.card.isClickable=false; holder.card.isFocusable=false
             val verticalGap=if(appearance.compact) 10 else 16
@@ -581,7 +594,15 @@ class MainActivity : ManagerActivity() {
             setPadding(dp(20),dp(8),dp(20),dp(8)); minHeight=dp(64)
         },LinearLayout.LayoutParams(-1,-2))
     }
+    private fun bindSettingState(holder: Holder,index: Int) {
+        holder.preference?.bind(!model.busy, when(index) {
+            3 -> appearance.blockObscured
+            10 -> model.sampleInput
+            else -> null
+        })
+    }
     private fun settings(holder: Holder,index: Int) {
+        holder.settingPosition=index
         val ui=PreferenceViews(this)
         val body=holder.body
         body.setPadding(0,0,0,0)
@@ -595,20 +616,22 @@ class MainActivity : ManagerActivity() {
         ui.shape(holder.card,index in setOf(1,5,8,12),index in setOf(3,6,10,13))
         fun row(title: String, summary: String, icon: Int, value: String?=null,
                 checked: Boolean?=null, action: (() -> Unit)?=null, changed: ((Boolean) -> Unit)?=null) {
-            body.addView(ui.row(title,summary,icon,value,checked,!model.busy,action,changed).content)
+            val preference=ui.row(title,summary,icon,value,checked,!model.busy,action,changed)
+            holder.preference=preference
+            body.addView(preference.content)
         }
         when(index) {
             1 -> row("界面风格","选择管理界面的列表间距",R.drawable.ic_style,
                 if(appearance.compact) "紧凑" else "Material",action={
                     dialog=ManagerDialogBuilder(this).setTitle("界面风格")
                         .setSingleChoiceItems(arrayOf("Material · 舒展","紧凑 · 较小间距"),if(appearance.compact) 1 else 0) { d,i ->
-                            d.dismiss(); ManagerPreferences.update(this) { putBoolean("compact",i==1) }; recreate()
+                            d.dismiss(); updateManagerPreferences { putBoolean("compact",i==1) }
                         }.setNegativeButton("取消",null).show()
                 })
             2 -> row("主题设置","主题模式、强调色、调色板风格等",R.drawable.ic_palette,action={ showTheme() })
             3 -> row("点按劫持缓解","屏蔽管理界面被遮挡时的触摸事件",R.drawable.ic_shield,
                 checked=appearance.blockObscured,changed={ enabled ->
-                    ManagerPreferences.update(this) { putBoolean("block-obscured",enabled) }; recreate()
+                    updateManagerPreferences { putBoolean("block-obscured",enabled) }
                 })
             5 -> row("停止运行中的应用","结束当前运行的导入应用",R.drawable.ic_play,action={ model.stop() })
             6 -> row("清理旧版本文件","保留当前版本、恢复基线和应用数据",R.drawable.ic_clean,action={

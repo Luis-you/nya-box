@@ -34,7 +34,25 @@ internal class PreferenceViews(private val context: Context) {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) }
         shape(this, first, last)
     }
-    data class Row(val content: LinearLayout, val summary: TextView, val value: TextView, val toggle: MaterialSwitch?)
+    class Row(val content: LinearLayout, val summary: TextView, val value: TextView, val toggle: MaterialSwitch?,
+              private val actionable: Boolean, changed: ((Boolean) -> Unit)?) {
+        private var binding = false
+        init { toggle?.setOnCheckedChangeListener { _, state -> if (!binding) changed?.invoke(state) } }
+        fun bind(enabled: Boolean, checked: Boolean? = null) {
+            content.isEnabled = enabled
+            content.alpha = if (enabled) 1f else .5f
+            content.isClickable = enabled && (toggle != null || actionable)
+            content.isFocusable = enabled && toggle == null && actionable
+            toggle?.let { control ->
+                control.isEnabled = enabled
+                // Reassigning even the same checked value restarts SwitchCompat's thumb animator.
+                if (checked != null && control.isChecked != checked) {
+                    binding = true
+                    try { control.isChecked = checked } finally { binding = false }
+                }
+            }
+        }
+    }
     fun row(title: String, description: String, icon: Int, value: String? = null,
             checked: Boolean? = null, enabled: Boolean = true, action: (() -> Unit)? = null,
             changed: ((Boolean) -> Unit)? = null): Row {
@@ -43,7 +61,6 @@ internal class PreferenceViews(private val context: Context) {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(if (compact) 64 else 80)
             setPadding(dp(18), dp(if (compact) 12 else 18), dp(16), dp(if (compact) 12 else 18))
-            isEnabled = enabled; alpha = if (enabled) 1f else .5f
         }
         container.addView(ImageView(context).apply {
             setImageResource(icon); imageTintList = ColorStateList.valueOf(context.getColor(R.color.ui_onSurfaceVariant))
@@ -61,12 +78,11 @@ internal class PreferenceViews(private val context: Context) {
         var toggle: MaterialSwitch? = null
         if (checked != null) {
             toggle = MaterialSwitch(context).apply {
-                isChecked = checked; isEnabled = enabled; minimumHeight = dp(48)
-                contentDescription = title; setOnCheckedChangeListener { _, state -> changed?.invoke(state) }
+                isChecked = checked; minimumHeight = dp(48)
+                contentDescription = title
             }
             container.addView(toggle, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
-            container.isFocusable = false
-            if (enabled) container.setOnClickListener { toggle.toggle() }
+            container.setOnClickListener { if (container.isEnabled) toggle.toggle() }
         } else {
             if (value != null) container.addView(valueView, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
             else if (action != null) container.addView(ImageView(context).apply {
@@ -74,13 +90,12 @@ internal class PreferenceViews(private val context: Context) {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(12) })
             if (action != null) {
-                container.isClickable = enabled; container.isFocusable = enabled
                 container.contentDescription = listOfNotNull(title, description, value).joinToString("，")
                 lines.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 valueView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                if (enabled) container.setOnClickListener { action() }
+                container.setOnClickListener { if (container.isEnabled) action() }
             }
         }
-        return Row(container, summary, valueView, toggle)
+        return Row(container, summary, valueView, toggle, action != null, changed).also { it.bind(enabled) }
     }
 }

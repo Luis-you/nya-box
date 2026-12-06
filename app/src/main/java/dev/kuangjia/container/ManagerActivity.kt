@@ -1,6 +1,7 @@
 package dev.kuangjia.container
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
@@ -77,10 +78,19 @@ abstract class ManagerActivity : AppCompatActivity() {
     }
     override fun onResume() {
         super.onResume()
+        refreshPreferences()
+    }
+    protected fun updateManagerPreferences(action: SharedPreferences.Editor.() -> Unit) {
+        ManagerPreferences.update(this, action)
+        refreshPreferences()
+    }
+    private fun refreshPreferences() {
         val values = ManagerPreferences.read(applicationContext)
-        if (values != applied.values || ManagerAppearance.seed(applicationContext, values) != applied.seed) {
+        if (!values.hasSameAppearance(applied.values) || ManagerAppearance.seed(applicationContext, values) != applied.seed) {
             recreate(); return
         }
+        applied = applied.copy(values = values)
+        if (!values.swipe && dragging) cancelTouch()
         refreshBackNavigation()
     }
     protected open fun canNavigateBack(): Boolean = !isTaskRoot

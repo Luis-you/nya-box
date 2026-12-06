@@ -117,7 +117,7 @@ class ThemeSettingsActivity : ManagerActivity() {
         ViewCompat.requestApplyInsets(root)
     }
     private fun change(action: android.content.SharedPreferences.Editor.() -> Unit) {
-        ManagerPreferences.update(this, action); recreate()
+        updateManagerPreferences(action)
     }
     private fun scheduleScale() {
         scaleTask = Runnable { if (!isFinishing && !isDestroyed && ManagerPreferences.read(this).scale != appearance.scale) recreate() }
