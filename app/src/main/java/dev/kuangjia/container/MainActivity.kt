@@ -615,8 +615,9 @@ class MainActivity : ManagerActivity() {
         }
         ui.shape(holder.card,index in setOf(1,5,8,12),index in setOf(3,6,10,13))
         fun row(title: String, summary: String, icon: Int, value: String?=null,
-                checked: Boolean?=null, action: (() -> Unit)?=null, changed: ((Boolean) -> Unit)?=null) {
-            val preference=ui.row(title,summary,icon,value,checked,!model.busy,action,changed)
+                checked: Boolean?=null, action: (() -> Unit)?=null, changed: ((Boolean) -> Unit)?=null,
+                animatedToggle: Boolean=false) {
+            val preference=ui.row(title,summary,icon,value,checked,!model.busy,action,changed,animatedToggle)
             holder.preference=preference
             body.addView(preference.content)
         }
@@ -630,7 +631,7 @@ class MainActivity : ManagerActivity() {
                 })
             2 -> row("主题设置","主题模式、强调色、调色板风格等",R.drawable.ic_palette,action={ showTheme() })
             3 -> row("点按劫持缓解","屏蔽管理界面被遮挡时的触摸事件",R.drawable.ic_shield,
-                checked=appearance.blockObscured,changed={ enabled ->
+                checked=appearance.blockObscured,animatedToggle=true,changed={ enabled ->
                     updateManagerPreferences { putBoolean("block-obscured",enabled) }
                 })
             5 -> row("停止运行中的应用","结束当前运行的导入应用",R.drawable.ic_play,action={ model.stop() })

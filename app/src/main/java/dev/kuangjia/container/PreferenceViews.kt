@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.view.Gravity
 import android.view.View
+import android.widget.CompoundButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -34,7 +35,7 @@ internal class PreferenceViews(private val context: Context) {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) }
         shape(this, first, last)
     }
-    class Row(val content: LinearLayout, val summary: TextView, val value: TextView, val toggle: MaterialSwitch?,
+    class Row(val content: LinearLayout, val summary: TextView, val value: TextView, val toggle: CompoundButton?,
               private val actionable: Boolean, changed: ((Boolean) -> Unit)?) {
         private var binding = false
         init { toggle?.setOnCheckedChangeListener { _, state -> if (!binding) changed?.invoke(state) } }
@@ -55,7 +56,7 @@ internal class PreferenceViews(private val context: Context) {
     }
     fun row(title: String, description: String, icon: Int, value: String? = null,
             checked: Boolean? = null, enabled: Boolean = true, action: (() -> Unit)? = null,
-            changed: ((Boolean) -> Unit)? = null): Row {
+            changed: ((Boolean) -> Unit)? = null, animatedToggle: Boolean = false): Row {
         val compact = ManagerPreferences.read(context).compact
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -75,9 +76,9 @@ internal class PreferenceViews(private val context: Context) {
             setTextColor(context.getColor(R.color.ui_primary)); gravity = Gravity.END
             maxWidth = dp(124)
         }
-        var toggle: MaterialSwitch? = null
+        var toggle: CompoundButton? = null
         if (checked != null) {
-            toggle = MaterialSwitch(context).apply {
+            toggle = (if (animatedToggle) AnimatedPreferenceSwitch(context) else MaterialSwitch(context)).apply {
                 isChecked = checked; minimumHeight = dp(48)
                 contentDescription = title
             }
