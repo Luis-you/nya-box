@@ -1,3 +1,6 @@
+<div align="center">
+  <img src="https://count.getloli.com/@xiaoan?theme=random&padding=7&offset=0&align=top&scale=1&pixelated=1&darkmode=auto" alt="访问计数" />
+  <h3 align="center">Ciallo～(∠・ω< )⌒★</h3>
 # 喵盒
 
 免 Root Android 应用容器。当前版本 **1.0.0（73）**，包名 `io.box.nya`。
