@@ -69,7 +69,7 @@ class ThemeSettingsActivity : ManagerActivity() {
                     change { putInt("color-spec", if (i == 1) 2025 else 2021) }
                 }
             })
-        row("预测性返回手势", if (Build.VERSION.SDK_INT >= 34) "随系统返回手势滑开当前页，预览上一页" else "动画预览需要 Android 14 及以上",
+        row("预测性返回手势", if (Build.VERSION.SDK_INT >= 34) "使用系统返回过渡，拖动时预览上一页" else "动画预览需要 Android 14 及以上",
             R.drawable.ic_gesture_back, checked = appearance.predictive && Build.VERSION.SDK_INT >= 34,
             enabled = Build.VERSION.SDK_INT >= 34, changed = { state -> change { putBoolean("predictive-back", state) } })
         row("横移返回手势", "从页面左右边缘向内拖动，松手返回上一页", R.drawable.ic_gesture_back,

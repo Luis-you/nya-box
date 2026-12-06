@@ -1,0 +1,4 @@
+<resources>
+    <!-- System cross-Activity prediction requires an opaque Activity while idle. -->
+    <bool name="manager_subpage_translucent">false</bool>
+</resources>

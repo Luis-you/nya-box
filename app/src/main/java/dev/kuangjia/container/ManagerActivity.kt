@@ -13,7 +13,6 @@ import android.view.ViewGroup
 import android.view.Window
 import android.widget.AbsSeekBar
 import android.widget.EditText
-import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.LayoutRes
 import androidx.appcompat.app.AppCompatActivity
@@ -26,13 +25,12 @@ import kotlin.math.abs
 
 /** Appearance and navigation are attached to manager Activities, never guest components. */
 abstract class ManagerActivity : AppCompatActivity() {
-    private enum class Input { NONE, SYSTEM, TOUCH }
     private lateinit var applied: ManagerAppearance.Applied
     internal val appearance get() = applied.values
     internal val customColorsAvailable get() = applied.colorsApplied
     private var back: OnBackPressedCallback? = null
     private var backSurface: ManagerBackSurface? = null
-    private var input = Input.NONE
+    private var swipeWindowTranslucent = false
     private var completing = false
     private var startX = 0f
     private var startY = 0f
@@ -54,28 +52,11 @@ abstract class ManagerActivity : AppCompatActivity() {
         }
         super.onCreate(savedInstanceState)
         back = object : OnBackPressedCallback(false) {
-            override fun handleOnBackStarted(backEvent: BackEventCompat) {
-                if (completing) return
-                clearPointer()
-                input = Input.SYSTEM
-                if (appearance.predictive && Build.VERSION.SDK_INT >= 34) {
-                    backSurface?.begin(if (backEvent.swipeEdge == BackEventCompat.EDGE_LEFT) 1 else -1)
-                }
-            }
-            override fun handleOnBackProgressed(backEvent: BackEventCompat) {
-                if (input == Input.SYSTEM && appearance.predictive && !completing) backSurface?.show(backEvent.progress)
-            }
-            override fun handleOnBackCancelled() {
-                if (input == Input.SYSTEM && !completing) { input = Input.NONE; backSurface?.settle(false) }
-            }
-            override fun handleOnBackPressed() {
-                val animate = input == Input.TOUCH || (input == Input.SYSTEM && appearance.predictive)
-                completeBack(animate)
-            }
+            override fun handleOnBackPressed() { completeBack(false) }
         }.also { onBackPressedDispatcher.addCallback(this, it) }
     }
 
-    /** Only translucent manager subpages install this surface. Main keeps its original pager. */
+    /** Only manager subpages install this swipe surface. Main keeps its original pager. */
     protected fun setBackContentView(@LayoutRes layout: Int) {
         installBackSurface { layoutInflater.inflate(layout, it.page, true) }
     }
@@ -104,8 +85,27 @@ abstract class ManagerActivity : AppCompatActivity() {
     }
     protected open fun canNavigateBack(): Boolean = !isTaskRoot
     protected open fun navigateBack() { finish() }
-    protected fun refreshBackNavigation() { back?.isEnabled = canNavigateBack() }
+    protected fun refreshBackNavigation() {
+        // An enabled application callback selects TYPE_CALLBACK, preventing the system from
+        // animating the real Activity back stack. Subpages use the platform's default callback.
+        val systemTransition = backSurface != null && appearance.predictive && Build.VERSION.SDK_INT >= 34
+        back?.isEnabled = canNavigateBack() && !systemTransition
+    }
     protected open fun allowEdgeBack(): Boolean = backSurface != null && canNavigateBack()
+
+    private fun prepareSwipeWindow(): Boolean {
+        // API 34+ subpages are opaque while idle so system cross-Activity prediction is eligible.
+        // Only an accepted app swipe reveals the previous Activity through a translucent window.
+        if (Build.VERSION.SDK_INT < 34 || swipeWindowTranslucent) return true
+        swipeWindowTranslucent = setTranslucent(true)
+        return swipeWindowTranslucent
+    }
+    private fun restoreSwipeWindow() {
+        if (Build.VERSION.SDK_INT >= 34 && swipeWindowTranslucent) {
+            setTranslucent(false)
+            swipeWindowTranslucent = false
+        }
+    }
 
     private fun completeBack(animate: Boolean) {
         if (completing) return
@@ -115,14 +115,19 @@ abstract class ManagerActivity : AppCompatActivity() {
             completing = true
             surface.settle(true) {
                 if (!isDestroyed && !isFinishing) {
+                    if (Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
                     navigateBack()
-                    if (isFinishing) suppressSecondExitAnimation()
-                    else { completing = false; input = Input.NONE; surface.reset(); refreshBackNavigation() }
+                    if (isFinishing) {
+                        if (Build.VERSION.SDK_INT < 34) suppressSecondExitAnimation()
+                    } else {
+                        if (Build.VERSION.SDK_INT >= 34) clearOverrideActivityTransition(OVERRIDE_TRANSITION_CLOSE)
+                        completing = false; surface.reset(); restoreSwipeWindow(); refreshBackNavigation()
+                    }
                 }
             }
         } else {
-            input = Input.NONE
             surface?.reset()
+            restoreSwipeWindow()
             navigateBack()
         }
     }
@@ -131,13 +136,10 @@ abstract class ManagerActivity : AppCompatActivity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (touchFilter.consume(this, event) { super.dispatchTouchEvent(it) }) {
-            if (input != Input.SYSTEM) cancelTouch()
+            cancelTouch()
             return true
         }
         if (completing) return true
-        // Android sends ACTION_CANCEL when the system takes over an edge gesture. Deliver it to
-        // the original child but never use it to erase a predictive preview in progress.
-        if (input == Input.SYSTEM) return super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) swallowStream = false
         if (swallowStream) {
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) swallowStream = false
@@ -152,8 +154,7 @@ abstract class ManagerActivity : AppCompatActivity() {
         val width = surface.width.toFloat()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                clearPointer(); input = Input.NONE
-                surface.reset()
+                clearPointer(); surface.reset(); restoreSwipeWindow()
                 startX = event.x; startY = event.y
                 val insets = window.decorView.rootWindowInsets?.let {
                     WindowInsetsCompat.toWindowInsetsCompat(it, window.decorView).getInsets(WindowInsetsCompat.Type.systemGestures())
@@ -167,7 +168,8 @@ abstract class ManagerActivity : AppCompatActivity() {
                 val slop = ViewConfiguration.get(this).scaledTouchSlop
                 if (!dragging && ((vertical > slop && vertical > distance) || distance < -slop)) edge = 0
                 else if (!dragging && ManagerBackMotion.starts(distance, vertical, slop)) {
-                    dragging = true; input = Input.TOUCH
+                    if (!prepareSwipeWindow()) { edge = 0; return super.dispatchTouchEvent(event) }
+                    dragging = true
                     MotionEvent.obtain(event).also { cancel ->
                         try { cancel.action = MotionEvent.ACTION_CANCEL; super.dispatchTouchEvent(cancel) }
                         finally { cancel.recycle() }
@@ -203,12 +205,12 @@ abstract class ManagerActivity : AppCompatActivity() {
     }
     private fun clearPointer() { edge = 0; dragging = false; travelled = 0f }
     private fun cancelTouch() {
-        clearPointer(); input = Input.NONE
-        backSurface?.settle(false)
+        clearPointer()
+        backSurface?.settle(false) { restoreSwipeWindow() }
     }
     override fun onPause() {
-        clearPointer(); input = Input.NONE; swallowStream = false
-        if (!isFinishing) { completing = false; backSurface?.reset() }
+        clearPointer(); swallowStream = false
+        if (!isFinishing) { completing = false; backSurface?.reset(); restoreSwipeWindow() }
         super.onPause()
     }
     override fun onDestroy() { backSurface?.reset(); super.onDestroy() }
