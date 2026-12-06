@@ -1,0 +1,13 @@
+<resources>
+    <item type="id" name="manager_search_action" />
+    <item type="id" name="manager_search_bar" />
+    <item type="id" name="manager_search_input" />
+    <item type="id" name="manager_search_clear" />
+    <string name="manager_search_apps">搜索应用</string>
+    <string name="manager_search_modules">搜索模块</string>
+    <string name="manager_search_clear">清空搜索</string>
+    <string name="manager_search_close">收起搜索</string>
+    <string name="manager_search_no_apps">没有找到应用</string>
+    <string name="manager_search_no_modules">没有找到模块</string>
+    <string name="manager_search_empty_hint">试试其他名称或包名</string>
+</resources>

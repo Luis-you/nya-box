@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 
 internal object ManagerAppearance {
     private const val DEFAULT_SEED = 0xff505f91.toInt()
-    data class Applied(val context: Context, val values: ManagerPreferences.Values, val seed: Int, val colorsApplied: Boolean)
+    data class Applied(val values: ManagerPreferences.Values, val seed: Int, val colorsApplied: Boolean)
     fun seed(context: Context, values: ManagerPreferences.Values): Int {
         ManagerPreferences.parseColor(values.accent)?.let { return it }
         // During Activity.attach the outer Activity has no base yet. Context.getColor() would
@@ -34,28 +34,33 @@ internal object ManagerAppearance {
             else -> SchemeTonalSpot(hct, dark, 0.0, spec, phone)
         }
     }
-    fun wrap(base: Context): Applied {
-        val values = ManagerPreferences.read(base)
-        val seed = seed(base, values)
+    fun wrap(base: Context, values: ManagerPreferences.Values): Context {
         val original = base.resources.configuration
-        val config = Configuration()
-        if (values.mode != -1) config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
-            if (values.mode == 2) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        val context = ContextThemeWrapper(base, R.style.Theme_Kuangjia_Manager)
         val factor = values.scale / 100f
         if (values.scale != 100) {
+            val config = Configuration().apply { fontScale = 0f }
             config.densityDpi = (original.densityDpi * factor).roundToInt()
             config.screenWidthDp = (original.screenWidthDp / factor).roundToInt()
             config.screenHeightDp = (original.screenHeightDp / factor).roundToInt()
             config.smallestScreenWidthDp = (original.smallestScreenWidthDp / factor).roundToInt()
+            context.applyOverrideConfiguration(config)
         }
-        // A wrapper with its own override configuration gives this Activity its own Resources.
-        val context = ContextThemeWrapper(base, R.style.Theme_Kuangjia_Manager)
-        context.applyOverrideConfiguration(config)
+        // AppCompat owns the night-mode override. Do not touch Resources/theme or install a loader
+        // on this intermediate wrapper: AppCompat may replace it (notably when scaling is active).
+        return context
+    }
+    fun install(context: Context, values: ManagerPreferences.Values): Applied {
+        val seed = seed(context, values)
         val applied = if (Build.VERSION.SDK_INT >= 30) try {
             val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-            ManagerColorLoader.apply(context, colors(context, values, seed, dark))
+            ManagerColorLoader.apply(context, colors(context, values, seed, dark)).also { installed ->
+                // AppCompat may already have copied a Theme while wrapping. Re-resolve it against
+                // the installed table before the Activity clones it or any widgets are inflated.
+                if (installed) context.theme.rebase()
+            }
         } catch (failure: Exception) { Log.w("NyaTheme", "Manager colors unavailable", failure); false } else false
-        return Applied(context, values, seed, applied)
+        return Applied(values, seed, applied)
     }
     /** The uncustomized profile uses the curated light/night resources from the reference design. */
     internal fun colors(context: Context, values: ManagerPreferences.Values, seed: Int, dark: Boolean): Map<Int, Int> {

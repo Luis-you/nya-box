@@ -1,12 +1,18 @@
 package dev.kuangjia.container
 
+import android.animation.ValueAnimator
 import android.content.*
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.*
+import android.transition.ChangeBounds
+import android.transition.Fade
+import android.transition.TransitionManager
+import android.transition.TransitionSet
 import android.view.*
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
@@ -28,7 +34,12 @@ import dev.kuangjia.container.store.PackageRecord
 
 class MainActivity : ManagerActivity() {
     private lateinit var model: ManagerModel
+    private lateinit var themeTransition: ManagerThemeTransition
+    private var themeReveal: ManagerThemeReveal?=null
+    private var themeChanging=false
     private lateinit var toolbar: MaterialToolbar
+    private lateinit var searchBar: ManagerSearchBar
+    private var renderedSearchPage: ManagerPage?=null
     private lateinit var navigation: BottomNavigationView
     private lateinit var pager: ViewPager2
     private lateinit var content: FrameLayout
@@ -55,10 +66,15 @@ class MainActivity : ManagerActivity() {
         super.onCreate(state)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false)
         model=ViewModelProvider(this)[ManagerModel::class.java]
+        themeTransition=ViewModelProvider(this)[ManagerThemeTransition::class.java]
         if(state!=null) {
             model.page=ManagerPage.restore(state.getString("manager-page"), if(state.containsKey("page")) state.getInt("page") else null)
             for(page in ManagerPage.entries) {
                 model.scrollStates[page]=state.getParcelable<Parcelable>("scroll-${page.name}") ?: model.scrollStates[page]
+            }
+            for((page,search) in model.searches) if(state.containsKey("search-open-${page.name}")) {
+                search.expanded=state.getBoolean("search-open-${page.name}")
+                search.query=state.getString("search-query-${page.name}").orEmpty()
             }
             if(!state.containsKey("manager-page")) for(i in 0..2) {
                 val page=ManagerPage.restore(null,i)
@@ -68,18 +84,33 @@ class MainActivity : ManagerActivity() {
         buildShell()
         model.changed.observe(this) { update() }
         model.ensureLoaded()
+        showThemeReveal()
     }
     override fun canNavigateBack() = ::model.isInitialized && (model.detail!=null || model.page!=ManagerPage.HOME)
     override fun navigateBack() {
-        when { model.detail!=null -> model.closeDetail(); model.page!=ManagerPage.HOME -> selectPage(ManagerPage.HOME); else -> finish() }
+        themeReveal?.finish()
+        when {
+            model.detail!=null -> model.closeDetail()
+            model.searches[model.page]?.expanded==true -> toggleSearch()
+            model.page!=ManagerPage.HOME -> selectPage(ManagerPage.HOME)
+            else -> finish()
+        }
     }
     override fun onResume() { super.onResume(); if(::model.isInitialized) model.refreshExitInfo() }
+    override fun onStop() { themeReveal?.finish(); super.onStop() }
     override fun onSaveInstanceState(out: Bundle) {
         rememberScroll(); out.putString("manager-page",model.page.name)
         for(page in ManagerPage.entries) out.putParcelable("scroll-${page.name}",model.scrollStates[page])
+        for((page,search) in model.searches) {
+            out.putBoolean("search-open-${page.name}",search.expanded)
+            out.putString("search-query-${page.name}",search.query)
+        }
         super.onSaveInstanceState(out)
     }
     override fun onDestroy() {
+        themeReveal?.finish()
+        if(::searchBar.isInitialized) TransitionManager.endTransitions(searchBar.parent as ViewGroup)
+        if (!isChangingConfigurations && ::themeTransition.isInitialized) themeTransition.clear()
         rememberScroll()
         pageChange?.let { pager.unregisterOnPageChangeCallback(it) }; pageChange=null
         pageViews.clear()
@@ -96,9 +127,19 @@ class MainActivity : ManagerActivity() {
         text=title; isAllCaps=false; minHeight=dp(48); setOnClickListener { if(!model.busy) click() }; isEnabled=!model.busy
     }
     private fun buildShell() {
-        val root=column().apply { setBackgroundColor(color(R.color.ui_surface)) }
+        val root=column().apply { setBackgroundColor(color(R.color.ui_surface)); isFocusableInTouchMode=true }
         toolbar=MaterialToolbar(this).apply { title="框架"; minimumHeight=dp(80) }
         root.addView(toolbar,LinearLayout.LayoutParams(-1,-2))
+        searchBar=ManagerSearchBar(this).apply {
+            visibility=View.GONE
+            onQueryChanged={ query ->
+                model.searches[model.page]?.let { search ->
+                    if(search.query!=query) { search.query=query; refreshSearchResults() }
+                }
+            }
+            onSubmit={ hideSearchKeyboard() }
+        }
+        root.addView(searchBar,LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(18),dp(8),dp(18),dp(12)) })
         progress=LinearProgressIndicator(this).apply { isIndeterminate=true }
         root.addView(progress,LinearLayout.LayoutParams(-1,dp(3)))
         status=text("",13f,true).apply { setPadding(dp(24),dp(4),dp(24),dp(4)); accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE }
@@ -141,7 +182,8 @@ class MainActivity : ManagerActivity() {
         root.addView(navigation,LinearLayout.LayoutParams(-1,-2)); setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view,insets ->
             val bars=insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(bars.left,bars.top,bars.right,bars.bottom); WindowInsetsCompat.CONSUMED
+            val keyboard=insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left,bars.top,bars.right,maxOf(bars.bottom,keyboard.bottom)); WindowInsetsCompat.CONSUMED
         }
         val light=resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
         androidx.core.view.WindowCompat.getInsetsController(window,root).apply { isAppearanceLightStatusBars=light; isAppearanceLightNavigationBars=light }
@@ -199,12 +241,19 @@ class MainActivity : ManagerActivity() {
             isEnabled=!model.busy
             setOnMenuItemClickListener { if(home) model.refreshExitInfo() else model.refresh(); true }
         }
+        model.searches[model.page]?.let { search ->
+            toolbar.menu.add(0,R.id.manager_search_action,0,getString(if(search.expanded) R.string.manager_search_close else searchHint())).apply {
+                setIcon(R.drawable.ic_search); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                iconTintList=android.content.res.ColorStateList.valueOf(color(R.color.ui_onSurfaceVariant))
+                setOnMenuItemClickListener { toggleSearch(); true }
+            }
+        }
         val dark=resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        if(model.page!=ManagerPage.SETTINGS) toolbar.menu.add(if(dark) "切换到浅色模式" else "切换到深色模式").apply {
+        if(model.page!=ManagerPage.SETTINGS) toolbar.menu.add(0,R.id.quick_theme_toggle,1,if(dark) "切换到浅色模式" else "切换到深色模式").apply {
             setIcon(R.drawable.ic_moon); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             iconTintList=android.content.res.ColorStateList.valueOf(color(R.color.ui_onSurfaceVariant))
             isEnabled=!model.busy; setOnMenuItemClickListener {
-                updateManagerPreferences { putInt("theme",if(dark) 1 else 2) }; true
+                toggleTheme(); true
             }
         }
         toolbar.title=when(model.page) { ManagerPage.HOME -> "框架"; ManagerPage.APPS -> "应用"; ManagerPage.MODULES -> "模块"; ManagerPage.SETTINGS -> "设置" }
@@ -219,6 +268,7 @@ class MainActivity : ManagerActivity() {
         toolbar.layoutParams=toolbar.layoutParams.apply { height=ViewGroup.LayoutParams.WRAP_CONTENT }
         toolbar.setPadding(0,0,0,0)
         toolbar.titleMarginTop=0; toolbar.titleMarginBottom=0
+        renderSearch()
         navigation.visibility=View.VISIBLE
         fab.visibility=if(model.page==ManagerPage.APPS || model.page==ManagerPage.MODULES) View.VISIBLE else View.GONE
         if(navigation.selectedItemId!=model.page.menuId) {
@@ -228,6 +278,43 @@ class MainActivity : ManagerActivity() {
         val badge=navigation.getOrCreateBadge(ManagerPage.MODULES.menuId)
         badge.isVisible=model.inventory.enabledModules?.let { it>0 } == true
         model.inventory.enabledModules?.let { badge.number=it }
+    }
+    private fun searchHint()=if(model.page==ManagerPage.MODULES) R.string.manager_search_modules else R.string.manager_search_apps
+    private fun renderSearch() {
+        val search=model.searches[model.page]
+        val visible=search?.expanded==true && model.detail==null
+        if(renderedSearchPage!=model.page || !visible) hideSearchKeyboard()
+        renderedSearchPage=model.page
+        searchBar.bind(search?.query.orEmpty(),getString(searchHint()))
+        searchBar.visibility=if(visible) View.VISIBLE else View.GONE
+    }
+    private fun hideSearchKeyboard() {
+        if(searchBar.input.hasFocus()) {
+            WindowCompat.getInsetsController(window,searchBar.input).hide(WindowInsetsCompat.Type.ime())
+            searchBar.input.clearFocus()
+        }
+    }
+    private fun toggleSearch() {
+        val search=model.searches[model.page] ?: return
+        if(content.isLaidOut && ValueAnimator.areAnimatorsEnabled()) {
+            TransitionManager.beginDelayedTransition(searchBar.parent as ViewGroup,
+                TransitionSet().addTransition(ChangeBounds()).addTransition(Fade())
+                    .addTarget(searchBar).addTarget(content).setDuration(180))
+        }
+        if(search.expanded) search.close() else search.expanded=true
+        refreshSearchResults()
+        renderPageShell()
+        if(search.expanded) {
+            searchBar.input.requestFocus()
+            WindowCompat.getInsetsController(window,searchBar.input).show(WindowInsetsCompat.Type.ime())
+        }
+    }
+    private fun refreshSearchResults() {
+        val holder=pageViews[model.page]
+        holder?.list?.stopScroll()
+        model.scrollStates.remove(model.page)
+        holder?.render()
+        holder?.list?.scrollToPosition(0)
     }
     private fun chooseImportSource() {
         dialog=ManagerDialogBuilder(this).setTitle("导入 APK")
@@ -327,6 +414,7 @@ class MainActivity : ManagerActivity() {
     private fun showDetail() {
         refreshBackNavigation()
         val report=model.detail ?: return
+        renderSearch()
         if(detailView==null) {
             rememberScroll()
             pager.isUserInputEnabled=false
@@ -419,18 +507,24 @@ class MainActivity : ManagerActivity() {
     }
     private inner class Cards(val page: ManagerPage): RecyclerView.Adapter<Holder>() {
         var rows=emptyList<ManagerItem>(); private set
+        private var renderedBusy=model.busy
+        private var renderedQuery=""
         fun refresh() {
             val previousCount=itemCount
-            rows=when(page) {
-                ManagerPage.APPS -> model.items.filter { it.record.module==null }
-                ManagerPage.MODULES -> model.items.filter { it.record.module!=null }
-                else -> emptyList()
-            }
+            val previousRows=rows
+            val busyChanged=renderedBusy!=model.busy
+            renderedBusy=model.busy
+            val search=model.searches[page]
+            val query=search?.term.orEmpty()
+            val queryChanged=renderedQuery!=query
+            renderedQuery=query
+            rows=search?.filter(model.items,page).orEmpty()
             val currentCount=itemCount
             val common=minOf(previousCount,currentCount)
             if(common>0) {
                 if(page==ManagerPage.SETTINGS) notifyItemRangeChanged(0,common,ManagerPage.SETTINGS)
-                else notifyItemRangeChanged(0,common)
+                else if(page==ManagerPage.HOME || busyChanged || (queryChanged && rows.isEmpty())) notifyItemRangeChanged(0,common)
+                else for(index in 0 until common) if(previousRows.getOrNull(index)!=rows.getOrNull(index)) notifyItemChanged(index)
             }
             if(previousCount>currentCount) notifyItemRangeRemoved(currentCount,previousCount-currentCount)
             if(currentCount>previousCount) notifyItemRangeInserted(previousCount,currentCount-previousCount)
@@ -467,9 +561,12 @@ class MainActivity : ManagerActivity() {
             if(page==ManagerPage.SETTINGS) { settings(holder,position); return }
             if(rows.isEmpty()) {
                 body.setPadding(dp(24),dp(48),dp(24),dp(48))
-                body.addView(ImageView(this@MainActivity).apply { setImageResource(if(page==ManagerPage.APPS) R.drawable.ic_apps else R.drawable.ic_modules); imageTintList=android.content.res.ColorStateList.valueOf(color(R.color.ui_primary)) },LinearLayout.LayoutParams(-1,dp(56)))
-                body.addView(text(if(page==ManagerPage.APPS) "还没有应用" else "还没有模块",24f).apply { gravity=Gravity.CENTER })
-                body.addView(text("点击右下角「导入 APK」开始添加",14f,true).apply { gravity=Gravity.CENTER }); return
+                val searching=model.searches[page]?.term?.isNotEmpty()==true
+                body.addView(ImageView(this@MainActivity).apply { setImageResource(if(searching) R.drawable.ic_search else if(page==ManagerPage.APPS) R.drawable.ic_apps else R.drawable.ic_modules); imageTintList=android.content.res.ColorStateList.valueOf(color(R.color.ui_primary)) },LinearLayout.LayoutParams(-1,dp(56)))
+                val title=if(searching) getString(if(page==ManagerPage.APPS) R.string.manager_search_no_apps else R.string.manager_search_no_modules)
+                    else if(page==ManagerPage.APPS) "还没有应用" else "还没有模块"
+                body.addView(text(title,24f).apply { gravity=Gravity.CENTER })
+                body.addView(text(if(searching) getString(R.string.manager_search_empty_hint) else "点击右下角「导入 APK」开始添加",14f,true).apply { gravity=Gravity.CENTER }); return
             }
             body.setPadding(dp(20),dp(16),dp(20),dp(16))
             val item=rows[position]; val record=item.record
@@ -515,6 +612,22 @@ class MainActivity : ManagerActivity() {
             .setMultiChoiceItems(choices.map { "${it.title}\n${it.record.name}" }.toTypedArray(),checked) { _,i,value -> checked[i]=value }
             .setNegativeButton("取消",null).setPositiveButton("保存") { _,_-> model.configure(record,record.enabled,choices.filterIndexed { i,_->checked[i] }.map { it.record.name }.toSet()) }.show()
     }
+    private fun toggleTheme() {
+        if(themeChanging || themeReveal!=null || model.busy || isFinishing || isDestroyed) return
+        themeChanging=true
+        rememberScroll()
+        val dark=resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val targetMode=if(dark) 1 else 2
+        themeTransition.capture(findViewById(android.R.id.content),toolbar.findViewById(R.id.quick_theme_toggle),targetMode)
+        updateManagerPreferences { putInt("theme",targetMode) }
+    }
+    private fun showThemeReveal() {
+        val frame=themeTransition.take(appearance.mode) ?: return
+        val host=findViewById<FrameLayout>(android.R.id.content)
+        val overlay=ManagerThemeReveal(this,frame) { if(themeReveal===it) themeReveal=null }
+        themeReveal=overlay
+        host.addView(overlay,FrameLayout.LayoutParams(-1,-1))
+    }
     private fun showTheme() { startActivity(Intent(this,ThemeSettingsActivity::class.java)) }
     private fun showAbout() {
         startActivity(Intent(this,AboutActivity::class.java))
@@ -529,7 +642,7 @@ class MainActivity : ManagerActivity() {
                 row.addView(ImageView(this).apply { setImageResource(R.drawable.ic_check_circle); imageTintList=android.content.res.ColorStateList.valueOf(color(R.color.ui_onPrimaryContainer)) },LinearLayout.LayoutParams(dp(29),dp(29)).apply { marginEnd=dp(16) })
                 row.addView(column().apply {
                     addView(text("管理器已启动",21f).apply { setTextColor(color(R.color.ui_onPrimaryContainer)) })
-                    addView(text("${BuildConfig.VERSION_NAME} · 实验版",13f,true).apply {
+                    addView(text(if(BuildConfig.DEBUG) "${BuildConfig.VERSION_NAME} · 调试版" else BuildConfig.VERSION_NAME,13f,true).apply {
                         setTextColor(color(R.color.ui_onPrimaryContainer))
                     })
                 },LinearLayout.LayoutParams(0,-2,1f))
@@ -579,7 +692,7 @@ class MainActivity : ManagerActivity() {
                     }
                 }
                 information("运行状态",running)
-                information("运行模式","免 Root · 单 guest 进程")
+                information("运行模式","免root")
                 information("管理器包名",packageName)
                 information("系统版本","Android ${Build.VERSION.RELEASE}（API ${Build.VERSION.SDK_INT}）")
                 information("设备","${Build.MANUFACTURER} ${Build.MODEL}")

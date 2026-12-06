@@ -17,6 +17,7 @@
 package dev.kuangjia.container.colorloader;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.util.Pair;
 import androidx.annotation.ColorInt;
 import java.io.ByteArrayOutputStream;
@@ -111,7 +112,8 @@ final class ColorResourcesTableCreator {
       throw new IllegalArgumentException("No color resources found for harmonization.");
     }
     ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-    new ResTable(colorResourceMap).writeTo(outputStream);
+    int nightMode = context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+    new ResTable(colorResourceMap, nightMode).writeTo(outputStream);
     return outputStream.toByteArray();
   }
 
@@ -131,13 +133,13 @@ final class ColorResourcesTableCreator {
     private final StringPoolChunk stringPool;
     private final List<PackageChunk> packageChunks = new ArrayList<>();
 
-    ResTable(Map<PackageInfo, List<ColorResource>> colorResourceMap) {
+    ResTable(Map<PackageInfo, List<ColorResource>> colorResourceMap, int nightMode) {
       packageCount = colorResourceMap.size();
       stringPool = new StringPoolChunk();
       for (Entry<PackageInfo, List<ColorResource>> entry : colorResourceMap.entrySet()) {
         List<ColorResource> colorResources = entry.getValue();
         Collections.sort(colorResources, COLOR_RESOURCE_COMPARATOR);
-        packageChunks.add(new PackageChunk(entry.getKey(), colorResources));
+        packageChunks.add(new PackageChunk(entry.getKey(), colorResources, nightMode));
       }
       header = new ResChunkHeader(HEADER_TYPE_RES_TABLE, HEADER_SIZE, getOverallSize());
     }
@@ -335,7 +337,7 @@ final class ColorResourcesTableCreator {
     private final StringPoolChunk keyStrings;
     private final TypeSpecChunk typeSpecChunk;
 
-    PackageChunk(PackageInfo packageInfo, List<ColorResource> colorResources) {
+    PackageChunk(PackageInfo packageInfo, List<ColorResource> colorResources, int nightMode) {
       this.packageInfo = packageInfo;
 
       // Placeholder String type, since only XML color resources will be replaced at runtime.
@@ -345,7 +347,7 @@ final class ColorResourcesTableCreator {
         keys[i] = colorResources.get(i).name;
       }
       keyStrings = new StringPoolChunk(true, keys);
-      typeSpecChunk = new TypeSpecChunk(colorResources);
+      typeSpecChunk = new TypeSpecChunk(colorResources, nightMode);
 
       header = new ResChunkHeader(HEADER_TYPE_PACKAGE, HEADER_SIZE, getChunkSize());
     }
@@ -398,7 +400,7 @@ final class ColorResourcesTableCreator {
     private final int[] entryFlags;
     private final TypeChunk typeChunk;
 
-    TypeSpecChunk(List<ColorResource> colorResources) {
+    TypeSpecChunk(List<ColorResource> colorResources, int nightMode) {
       entryCount = colorResources.get(colorResources.size() - 1).entryId + 1;
       Set<Short> validEntryIds = new HashSet<>();
       for (ColorResource colorResource : colorResources) {
@@ -414,7 +416,7 @@ final class ColorResourcesTableCreator {
 
       header = new ResChunkHeader(HEADER_TYPE_TYPE_SPEC, HEADER_SIZE, getChunkSize());
 
-      typeChunk = new TypeChunk(colorResources, validEntryIds, entryCount);
+      typeChunk = new TypeChunk(colorResources, validEntryIds, entryCount, nightMode);
     }
 
     void writeTo(ByteArrayOutputStream outputStream) throws IOException {
@@ -454,9 +456,12 @@ final class ColorResourcesTableCreator {
     private final int[] offsetTable;
     private final ResEntry[] resEntries;
 
-    TypeChunk(List<ColorResource> colorResources, Set<Short> entryIds, int entryCount) {
+    TypeChunk(List<ColorResource> colorResources, Set<Short> entryIds, int entryCount, int nightMode) {
       this.entryCount = entryCount;
       this.config[0] = CONFIG_SIZE;
+      // ResTable_config.uiMode is byte 29. A default-only loader loses to values-night;
+      // use the same qualifier as the palette generated for this Activity's Resources.
+      this.config[29] = (byte) nightMode;
 
       this.resEntries = new ResEntry[colorResources.size()];
 

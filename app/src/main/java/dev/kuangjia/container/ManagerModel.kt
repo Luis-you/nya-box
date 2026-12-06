@@ -33,8 +33,11 @@ class ManagerModel(app: Application) : AndroidViewModel(app) {
     private val context = app
     private val store = PackageStore(app)
     private val worker = Executors.newSingleThreadExecutor()
+    private val detailWorker = Executors.newSingleThreadExecutor()
+    private val itemDetails = ManagerItemDetails(app)
     private val main = Handler(Looper.getMainLooper())
-    private var cleared = false
+    @Volatile private var cleared = false
+    @Volatile private var inventoryGeneration = 0L
     private var connection: ServiceConnection? = null
     private var finishLaunch: ((String?) -> Unit)? = null
     val changed = MutableLiveData(0)
@@ -55,22 +58,52 @@ class ManagerModel(app: Application) : AndroidViewModel(app) {
     var history = emptyList<String>(); private set
     var showHistory = false
     var exportText: String? = null
+    internal val searches = mapOf(ManagerPage.APPS to ManagerSearch(), ManagerPage.MODULES to ManagerSearch())
     val scrollStates = mutableMapOf<ManagerPage, Parcelable?>()
     fun notifyUi() { if (!cleared) changed.value = (changed.value ?: 0) + 1 }
     private fun post(action: () -> Unit) { main.post { if (!cleared) action() } }
     private fun readItems(): List<ManagerItem> = store.list().map { record ->
-        val ai = runCatching { store.parse(File(record.apk)).applicationInfo?.apply { sourceDir=record.apk; publicSourceDir=record.apk } }.getOrNull()
-        val title = runCatching { ai?.loadLabel(context.packageManager)?.toString() }.getOrNull()?.takeIf { it.isNotBlank() } ?: record.label
-        val icon = runCatching { ai?.loadIcon(context.packageManager) }.getOrNull()
-        val entry = if (record.module != null) "已选择 ${record.selected.size} 个应用 · ${if (record.module.family == InterfaceFamily.LEGACY) "Legacy 最低 ${record.module.minApi}" else "API ${record.module.targetApi}"}" else runCatching {
-            val entries=store.launchers(record.name); store.selectedEntry(record.name,entries)
-            if(entries.isEmpty()) "没有可用的桌面入口" else "${entries.size} 个启动入口"
-        }.getOrElse { "入口解析失败：${it.message}" }
-        ManagerItem(record,title,icon,entry)
+        val entry = if (record.module != null) "已选择 ${record.selected.size} 个应用 · ${if (record.module.family == InterfaceFamily.LEGACY) "Legacy 最低 ${record.module.minApi}" else "API ${record.module.targetApi}"}"
+            else "启动时检查入口"
+        ManagerItem(record,record.label,null,entry)
+    }
+    private fun publishItems(rows: List<ManagerItem>) {
+        val previous=items.associateBy { it.record.name }
+        items=rows.map { row ->
+            previous[row.record.name]?.takeIf { it.record.sha256==row.record.sha256 && it.record.apk==row.record.apk }
+                ?.let { old -> row.copy(title=old.title,icon=old.icon,entry=if(row.record.module==null) old.entry else row.entry) } ?: row
+        }
+        itemsLoaded=true; itemsFailed=false
+    }
+    private fun loadItemDetails() {
+        val generation=inventoryGeneration
+        val records=items.map { it.record }
+        detailWorker.execute {
+            if(cleared || generation!=inventoryGeneration) return@execute
+            itemDetails.retain(records)
+            for(record in records) {
+                if(cleared || generation!=inventoryGeneration) return@execute
+                val details=runCatching { itemDetails.read(record) }.getOrElse {
+                    ManagerItemDetails.Value(record.label,null,"入口信息读取失败：${it.message}")
+                }
+                post {
+                    if(generation!=inventoryGeneration) return@post
+                    val index=items.indexOfFirst { it.record.name==record.name && it.record.sha256==record.sha256 && it.record.apk==record.apk }
+                    if(index<0) return@post
+                    val current=items[index]
+                    val updated=current.copy(title=details.title,icon=details.icon,entry=details.entry.takeIf { current.record.module==null } ?: current.entry)
+                    if(updated!=current) {
+                        items=items.toMutableList().apply { set(index,updated) }
+                        notifyUi()
+                    }
+                }
+            }
+        }
     }
     internal val installedApps = InstalledAppSelection()
     private fun operation(text: String, reload: Boolean = true, finished: ((Result<String>) -> Unit)? = null, action: () -> String) {
         if (busy || cleared) return
+        if (reload) inventoryGeneration++ // Discard display work belonging to the previous index.
         busy=true; message=text; notifyUi()
         worker.execute {
             var inventoryReadFailed=false
@@ -81,15 +114,16 @@ class ManagerModel(app: Application) : AndroidViewModel(app) {
             }
             post {
                 busy=false
-                result.onSuccess { (text,rows) -> message=text; if(rows!=null) { items=rows; itemsLoaded=true; itemsFailed=false } }
+                result.onSuccess { (text,rows) -> message=text; if(rows!=null) publishItems(rows) }
                     .onFailure { RuntimeLog.error("CONTROL_FAILED",it); message="操作失败：${it.message}"; if(inventoryReadFailed) itemsFailed=true }
                 finished?.invoke(result.map { it.first })
                 notifyUi()
+                if(result.getOrNull()?.second!=null) loadItemDetails()
                 refreshExitInfo()
             }
         }
     }
-    fun refresh() = operation("正在读取…", true) { LaunchSessions.refreshLatest(context); "" }
+    fun refresh() = operation("正在读取…", true) { "" }
     fun ensureLoaded() { if(!itemsLoaded && !busy) refresh() }
     fun refreshExitInfo() {
         if(cleared || exitRefreshPending) return
@@ -292,9 +326,9 @@ class ManagerModel(app: Application) : AndroidViewModel(app) {
     }
     fun delivered(error: String?) { finishLaunch?.invoke(error) }
     override fun onCleared() {
-        cleared=true; main.removeCallbacksAndMessages(null)
+        cleared=true; inventoryGeneration++; main.removeCallbacksAndMessages(null)
         connection?.let { runCatching { context.unbindService(it) } }; connection=null; finishLaunch=null
-        worker.shutdown(); super.onCleared()
+        detailWorker.shutdownNow(); worker.shutdown(); super.onCleared()
     }
     /** Guest stage names are diagnostics vocabulary; the UI shows what the guest is doing. */
     private fun stageLabel(stage: String): String = when(stage) {

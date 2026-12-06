@@ -4,8 +4,6 @@ import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.text.InputType
 import android.view.View
 import android.widget.EditText
@@ -20,14 +18,21 @@ import com.google.android.material.slider.Slider
 
 /** Every setting is persisted and consumed by ManagerActivity / ManagerAppearance. */
 class ThemeSettingsActivity : ManagerActivity() {
-    private val handler = Handler(Looper.getMainLooper())
-    private var scaleTask: Runnable? = null
+    private lateinit var scalePreview: ManagerScalePreview
+    private var committingScale = false
+    private val commitScale = Runnable {
+        if (!isFinishing && !isDestroyed && !scalePreview.isTouching && !committingScale &&
+            ManagerPreferences.read(this).scale != appearance.scale) {
+            committingScale = true
+            recreate()
+        }
+    }
     private var dialog: androidx.appcompat.app.AlertDialog? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val ui = PreferenceViews(this)
-        val root = ui.column().apply { setBackgroundColor(getColor(R.color.ui_surface)) }
+        val root = ManagerScalePreview(this).also { scalePreview = it }.apply { setBackgroundColor(getColor(R.color.ui_surface)) }
         val scroll = NestedScrollView(this).apply { id = R.id.theme_scroll; isFillViewport = true; clipToPadding = false }
         val body = ui.column().apply { setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(28)) }
         body.addView(ImageButton(this).apply {
@@ -78,7 +83,6 @@ class ThemeSettingsActivity : ManagerActivity() {
         val scaleBody = ui.column()
         val scaleRow = ui.row("界面缩放", "调整管理界面的显示比例，每次 1%", R.drawable.ic_scale, getString(R.string.theme_scale_percent, appearance.scale))
         scaleBody.addView(scaleRow.content)
-        var touching = false
         val slider = Slider(this).apply {
             id = R.id.theme_scale; valueFrom = 80f; valueTo = 120f; stepSize = 1f; value = appearance.scale.toFloat()
             contentDescription = "界面缩放，80%至120%，步长1%"; setLabelFormatter { "${it.toInt()}%" }
@@ -86,14 +90,10 @@ class ThemeSettingsActivity : ManagerActivity() {
                 scaleRow.value.text = getString(R.string.theme_scale_percent, value.toInt())
                 if (fromUser) {
                     ManagerPreferences.update(this@ThemeSettingsActivity) { putInt("ui-scale", value.toInt()) }
-                    scaleTask?.let(handler::removeCallbacks)
-                    if (!touching) scheduleScale()
+                    root.showScale(value.toInt())
+                    if (!root.isTouching) scheduleScaleCommit()
                 }
             }
-            addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-                override fun onStartTrackingTouch(slider: Slider) { touching = true; scaleTask?.let(handler::removeCallbacks) }
-                override fun onStopTrackingTouch(slider: Slider) { touching = false; scheduleScale() }
-            })
         }
         scaleBody.addView(slider, LinearLayout.LayoutParams(-1, ui.dp(56)).apply { setMargins(ui.dp(18), 0, ui.dp(18), ui.dp(16)) })
         scaleCard.addView(scaleBody); body.addView(scaleCard)
@@ -107,7 +107,11 @@ class ThemeSettingsActivity : ManagerActivity() {
                     }.show()
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(16) })
-        scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, -1)); setBackContentView(root)
+        scroll.addView(body)
+        root.setContent(scroll, slider)
+        root.onTouchFinished = { scheduleScaleCommit() }
+        savedInstanceState?.takeIf { it.containsKey("scale-anchor") }?.let { root.restoreAnchor(it.getFloat("scale-anchor")) }
+        setBackContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom); WindowInsetsCompat.CONSUMED
@@ -119,9 +123,17 @@ class ThemeSettingsActivity : ManagerActivity() {
     private fun change(action: android.content.SharedPreferences.Editor.() -> Unit) {
         updateManagerPreferences(action)
     }
-    private fun scheduleScale() {
-        scaleTask = Runnable { if (!isFinishing && !isDestroyed && ManagerPreferences.read(this).scale != appearance.scale) recreate() }
-            .also { handler.postDelayed(it, 220) }
+    private fun scheduleScaleCommit() {
+        scalePreview.removeCallbacks(commitScale)
+        if (ManagerPreferences.read(this).scale != appearance.scale) scalePreview.postOnAnimation(commitScale)
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        scalePreview.anchorFraction()?.let { outState.putFloat("scale-anchor", it) }
+    }
+    override fun onPause() {
+        scalePreview.removeCallbacks(commitScale)
+        super.onPause()
     }
     private fun choose(title: String, items: List<String>, selected: Int, action: (Int) -> Unit) {
         dialog = ManagerDialogBuilder(this).setTitle(title).setSingleChoiceItems(items.toTypedArray(), selected) { d, i ->
@@ -155,5 +167,5 @@ class ThemeSettingsActivity : ManagerActivity() {
                 }
             }
     }
-    override fun onDestroy() { scaleTask?.let(handler::removeCallbacks); dialog?.dismiss(); super.onDestroy() }
+    override fun onDestroy() { scalePreview.removeCallbacks(commitScale); dialog?.dismiss(); super.onDestroy() }
 }

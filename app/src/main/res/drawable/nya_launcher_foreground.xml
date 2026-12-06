@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive layers are 108 units with a 72-unit mask. Keep About's 44/100 image ratio. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="35.333333%"
+    android:drawable="@drawable/ic_nya_box" />

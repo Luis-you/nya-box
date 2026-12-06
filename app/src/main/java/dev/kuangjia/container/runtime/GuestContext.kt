@@ -60,11 +60,12 @@ open class GuestContext(base: Context, private val info: ApplicationInfo, privat
             else -> android.R.style.Theme_DeviceDefault_Light_DarkActionBar
         }
     }
-    fun bindApplication(instance: Application) {
+    open fun bindApplication(instance: Application) {
         check(application == null) { "Guest Application has already been registered" }
         application = instance
     }
-    fun clearApplication() { application = null }
+    internal open fun currentApplicationOrNull(): Application? = application
+    open fun clearApplication() { application = null }
     private fun directory(name: String) = File(info.dataDir, name).apply { mkdirs() }
     /** One root for every guest external tree; paths below it stay inside the guest data directory. */
     private fun external(name: String) = directory("external/$name")
@@ -75,7 +76,7 @@ open class GuestContext(base: Context, private val info: ApplicationInfo, privat
     override fun getClassLoader() = loader
     override fun getResources() = guestResources
     override fun getAssets(): AssetManager = guestResources.assets
-    override fun getApplicationContext(): Application = checkNotNull(application) { "Guest Application is not registered in the current lifecycle state" }
+    override fun getApplicationContext(): Application = checkNotNull(currentApplicationOrNull()) { "Guest Application is not registered in the current lifecycle state" }
     override fun getDataDir() = File(info.dataDir)
     override fun getFilesDir() = directory("files")
     override fun getCacheDir() = directory("cache")

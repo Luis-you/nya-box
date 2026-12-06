@@ -1,3 +1,5 @@
 # Android颜色资源加载
 
 固定来源：material-components/material-components-android 1.12.0，Apache-2.0。只保留ColorResourcesLoaderCreator及ColorResourcesTableCreator，包名移动到dev.kuangjia.container.colorloader；平台公开ResourcesLoader用于每个管理Activity的独立资源，不修改应用全局资源。
+
+1.0.0本地修正：ColorResourcesTableCreator生成的ResTable_config写入当前Resources的night限定值（uiMode偏移29）。原默认配置在values-night资源存在时匹配优先级不足，导致深色自定义颜色被原色表覆盖；不增加第二个loader或全局主题。

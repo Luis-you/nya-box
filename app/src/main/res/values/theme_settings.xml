@@ -3,4 +3,5 @@
     <string name="theme_scale_percent">%1$d%%</string>
     <item type="id" name="theme_scroll" />
     <item type="id" name="theme_scale" />
+    <item type="id" name="quick_theme_toggle" />
 </resources>

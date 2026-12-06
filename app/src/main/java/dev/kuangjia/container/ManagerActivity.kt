@@ -42,15 +42,19 @@ abstract class ManagerActivity : AppCompatActivity() {
     private val touchFilter = ManagerTouchGuard.Filter()
 
     override fun attachBaseContext(newBase: Context) {
-        applied = ManagerAppearance.wrap(newBase)
-        super.attachBaseContext(applied.context)
-    }
-    override fun onCreate(savedInstanceState: Bundle?) {
-        delegate.localNightMode = when (appearance.mode) {
+        val values = ManagerPreferences.read(newBase)
+        // AppCompat restores the previous instance's local mode in its constructor. Replace it
+        // before attachBaseContext2 chooses Resources, not after attachment in onCreate.
+        delegate.localNightMode = when (values.mode) {
             1 -> AppCompatDelegate.MODE_NIGHT_NO
             2 -> AppCompatDelegate.MODE_NIGHT_YES
             else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
         }
+        super.attachBaseContext(ManagerAppearance.wrap(newBase, values))
+        // Install colors on the final Context returned by AppCompat, after all wrapping is done.
+        applied = ManagerAppearance.install(baseContext, values)
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         back = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() { completeBack(false) }

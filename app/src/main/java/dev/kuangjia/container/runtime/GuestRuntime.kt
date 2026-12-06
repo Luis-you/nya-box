@@ -27,13 +27,14 @@ object GuestRuntime {
     lateinit var host: Application; private set
     lateinit var context: GuestContext; private set
     lateinit var info: PackageInfo; private set
-    lateinit var loader: ClassLoader; private set
+    private lateinit var initialLoader: ClassLoader
+    val loader: ClassLoader get() = applicationRecord?.classLoader ?: initialLoader
     lateinit var resources: Resources; private set
-    @Volatile private var applicationInstance: Application? = null
+    @Volatile private var applicationRecord: GuestApplicationRecord? = null
     private var threadContext: GuestThreadContext? = null
     // Held for this guest process lifetime. A system-restored Activity can prepare independently of the manager.
     private var artifactUse: RandomAccessFile? = null
-    val application: Application get() = checkNotNull(applicationInstance) { "Guest Application is not registered in the current lifecycle state" }
+    val application: Application get() = checkNotNull(currentApplicationOrNull()) { "Guest Application is not registered in the current lifecycle state" }
     private var active: String? = null
     val processName: String get() = GuestProcesses.currentProcessName
     private var initialEntry: String? = null
@@ -72,7 +73,7 @@ object GuestRuntime {
     internal fun requireInstalled() {
         if (!installed) throw IllegalStateException("原生运行时不可用：Android ${Build.VERSION.RELEASE} / SDK ${Build.VERSION.SDK_INT}", initFailure)
     }
-    fun currentApplicationOrNull(): Application? = applicationInstance
+    fun currentApplicationOrNull(): Application? = if (this::context.isInitialized) context.currentApplicationOrNull() else null
     private val api100Loader by lazy { Api100ClassLoader.create(host, bridgeLoader) }
     private val bridgeLoader by lazy { HostBridgeClassLoader(host.classLoader) }
     private fun appInfo(record: PackageRecord): ApplicationInfo =
@@ -184,7 +185,7 @@ object GuestRuntime {
             val legacySelected = purpose == LaunchPurpose.APPLICATION && store.list().any { r -> r.module?.let { it.family == InterfaceFamily.LEGACY && acceptsModule(r, name) } == true }
             resources = if (legacySelected) android.content.res.XResources(assets, host.resources.displayMetrics, host.resources.configuration, ai.sourceDir, name)
                 else Resources(assets, host.resources.displayMetrics, host.resources.configuration)
-            loader = DexClassLoader(ai.sourceDir, File(ai.dataDir, "code_cache").apply { mkdirs() }.path, ai.nativeLibraryDir, bridgeLoader)
+            initialLoader = DexClassLoader(ai.sourceDir, File(ai.dataDir, "code_cache").apply { mkdirs() }.path, ai.nativeLibraryDir, bridgeLoader)
             enter("THREAD_CONTEXT")
             // LoadedApk sets this before creating Application; SPI lookup and new threads use it.
             val threadBinding = GuestThreadContext(Looper.getMainLooper().thread)
@@ -193,7 +194,8 @@ object GuestRuntime {
             runCatching { RuntimeLog.line("THREAD_CONTEXT_READY package=$name owner=guest-main loader=guest-dex lifetime=guest-process") }
             HostBridgeClassLoader.logPolicy(name, "application")
             RuntimeLog.line("NATIVE_SEARCH_PATH package=$name abi=${NativeBridge.processAbi()} directory=${ai.nativeLibraryDir}")
-            context = GuestContext(host, ai, loader, resources)
+            val applicationContext = GuestApplicationContext(host, ai, loader, resources)
+            context = applicationContext
             enter("STORAGE_VOLUMES")
             GuestStorageVolumes.install(File(ai.dataDir))
             enter("DOWNLOAD_ADAPTER")
@@ -217,9 +219,9 @@ object GuestRuntime {
                 }
             }
             enter("APPLICATION_CONSTRUCT")
+            applicationRecord = GuestApplicationRecord.create(applicationContext, ai, loader, resources)
             val instance = loader.loadClass(ai.className ?: Application::class.java.name)
                 .asSubclass(Application::class.java).getDeclaredConstructor().newInstance()
-            applicationInstance = instance
             context.bindApplication(instance)
             if(purpose == LaunchPurpose.MODULE_SETTINGS) SettingsShutdown.install(instance)
             enter("APPLICATION_ATTACH")
@@ -241,7 +243,8 @@ object GuestRuntime {
         } catch (t: Throwable) {
             var original = t
             while (original is InvocationTargetException && original.targetException != null) original = original.targetException
-            applicationInstance = null
+            try { applicationRecord?.close() } catch (cleanup: Throwable) { original.addSuppressed(cleanup) }
+            finally { applicationRecord = null }
             if (this::context.isInitialized) context.clearApplication()
             ready = false
             try { GuestBroadcasts.clearAll() } catch (cleanup: Throwable) { original.addSuppressed(cleanup) }

@@ -1,0 +1,5 @@
+<resources>
+    <!-- Match the default About badge; launcher resources are independent of Activity themes. -->
+    <color name="nya_launcher_background">#DCE1F8</color>
+    <color name="nya_launcher_foreground">#4D5365</color>
+</resources>
