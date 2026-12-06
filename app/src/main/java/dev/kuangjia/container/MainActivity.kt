@@ -199,10 +199,13 @@ class MainActivity : ManagerActivity() {
             isEnabled=!model.busy
             setOnMenuItemClickListener { if(home) model.refreshExitInfo() else model.refresh(); true }
         }
-        if(model.page!=ManagerPage.SETTINGS) toolbar.menu.add("主题设置").apply {
+        val dark=resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        if(model.page!=ManagerPage.SETTINGS) toolbar.menu.add(if(dark) "切换到浅色模式" else "切换到深色模式").apply {
             setIcon(R.drawable.ic_moon); setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             iconTintList=android.content.res.ColorStateList.valueOf(color(R.color.ui_onSurfaceVariant))
-            isEnabled=!model.busy; setOnMenuItemClickListener { showTheme(); true }
+            isEnabled=!model.busy; setOnMenuItemClickListener {
+                updateManagerPreferences { putInt("theme",if(dark) 1 else 2) }; true
+            }
         }
         toolbar.title=when(model.page) { ManagerPage.HOME -> "框架"; ManagerPage.APPS -> "应用"; ManagerPage.MODULES -> "模块"; ManagerPage.SETTINGS -> "设置" }
         toolbar.subtitle=when(model.page) {
