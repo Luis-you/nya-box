@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal object GuestWindowIdentity {
     private const val PROXY = "android.view.IWindowSession\$Stub\$Proxy"
     internal val operations = setOf("addToDisplay", "addToDisplayAsUser",
-        "addToDisplayWithoutInputChannel", "relayout", "relayoutAsync")
+        "addToDisplayWithoutInputChannel", "relayout", "relayoutAsync", "relayout2", "relayoutAsync2")
     private var binding: Binding? = null
 
     internal data class Signature(val name: String, val count: Int, val attributes: Int, val user: Int?)
@@ -26,7 +26,7 @@ internal object GuestWindowIdentity {
         val index = parameters.indexOf(attrs)
         val integers = when (name) {
             "addToDisplayAsUser" -> 3 // visibility, display, user
-            "relayout", "relayoutAsync" -> 4 // width, height, visibility, flags
+            "relayout", "relayoutAsync", "relayout2", "relayoutAsync2" -> 4 // width, height, visibility, flags
             else -> 2 // visibility, display
         }
         require(!isStatic && parameters.firstOrNull() == "android.view.IWindow" &&
@@ -34,7 +34,7 @@ internal object GuestWindowIdentity {
             (index == 1 || (index == 2 && parameters[1] == "int")) &&
             parameters.size > index + integers &&
             (1..integers).all { parameters[index + it] == "int" } &&
-            result == if (name == "relayoutAsync") "void" else "int") {
+            result == if (name == "relayoutAsync" || name == "relayoutAsync2") "void" else "int") {
             "Unsupported window session signature: $name($parameters):$result"
         }
         return Signature(name, parameters.size, index, if (name == "addToDisplayAsUser") index + 3 else null)
@@ -54,7 +54,7 @@ internal object GuestWindowIdentity {
         }
         check(signatures.map { it.name }.distinct().size == signatures.size &&
             signatures.any { it.name == "addToDisplay" || it.name == "addToDisplayAsUser" } &&
-            signatures.any { it.name == "relayout" }) { "Window session add/relayout endpoints are missing or ambiguous" }
+            signatures.any { it.name == "relayout" || it.name == "relayout2" }) { "Window session add/relayout endpoints are missing or ambiguous" }
         val next = Binding(identity, GuestProcesses::currentIdentityOrNull)
         next.install(signatures) { endpoint, hook ->
             HookEngine.builder(methods.single { it.name == endpoint.name }, this)

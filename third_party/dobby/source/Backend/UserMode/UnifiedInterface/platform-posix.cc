@@ -135,12 +135,20 @@ void *OSMemory::Allocate(size_t size, MemoryPermission access, void *fixed_addre
   int prot = GetProtectionFromMemoryPermission(access);
 
   int flags = MAP_PRIVATE | MAP_ANONYMOUS;
+#if defined(MAP_FIXED_NOREPLACE)
   if (fixed_address != nullptr) {
-    flags = flags | MAP_FIXED;
+    flags = flags | MAP_FIXED_NOREPLACE;
   }
+#endif
   void *result = mmap(fixed_address, size, prot, flags, kMmapFd, kMmapFdOffset);
   if (result == MAP_FAILED)
     return nullptr;
+  // On older kernels the requested address is only a hint. Never replace another
+  // mapping, and don't publish an allocation outside the caller's branch range.
+  if (fixed_address != nullptr && result != fixed_address) {
+    munmap(result, size);
+    return nullptr;
+  }
 
   return result;
 }

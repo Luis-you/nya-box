@@ -3,7 +3,15 @@
     "url": "https://github.com/LSPosed/LSPlant",
     "commit": "d8b5d1dbb664abc606644036822e4bb64547edf6",
     "license": "LGPL-3.0",
-    "patches": []
+    "patches": [
+      "Backport a6599448f7506061599a728242d5f8056f9b763e",
+      "Backport e63893a481da37a7a51ce0583f13b9d2bedd22df",
+      "Backport b5156e44eb38096ec6bd238cfad472b7c74926d7",
+      "Backport 06bd3412d639d6b0d76fe6c7388066fe44e8963d",
+      "Backport 43fbc8732477e87102cffffec3e31b6a23492318",
+      "Backport cf1c67c257c4a7096c77d7eab729c2e85b7382cb",
+      "Preallocate backup global reference before DoHook (upstream issue #198)"
+    ]
   },
   "dex_builder": {
     "url": "https://github.com/LSPosed/DexBuilder",
@@ -20,7 +28,9 @@
     "commit": "9c85e74f92eda36b99ddb0fddb17a9df2278a4d3",
     "license": "Apache-2.0",
     "patches": [
-      "Move android/log.h include to file scope for NDK 29 inline declarations"
+      "Move android/log.h include to file scope for NDK 29 inline declarations",
+      "Backport eb91afecac0e799f0090471450de660dc3bd2e37: preserve short conditional opcode on x86_64",
+      "Use non-replacing fixed-address allocation; reviewed unmerged upstream PR #306 (bc89be336921e83238d701ac2dfad54201e8a7c9)"
     ]
   },
   "libxposed": {
@@ -74,5 +84,11 @@
     "patches": [
       "Relocate package under dev.kuangjia.container.colorloader"
     ]
+  },
+  "xz_embedded": {
+    "url": "https://github.com/tukaani-project/xz-embedded",
+    "commit": "52f2742ffcc8e19ad8fed94c03b8b16337b28bd0",
+    "license": "0BSD",
+    "purpose": "Decode ART .gnu_debugdata LZMA2 MiniDebugInfo; CRC32/CRC64/SHA256 checks enabled"
   }
 }

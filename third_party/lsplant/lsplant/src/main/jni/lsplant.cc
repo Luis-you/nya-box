@@ -274,6 +274,7 @@ inline void UpdateTrampoline(uint8_t offset) {
 }
 
 bool InitNative(JNIEnv *env, const HookHandler &handler) {
+    // Complete JNI work, including local-reference cleanup, before installing any hooks.
     if (!ArtMethod::Init(env, handler)) {
         LOGE("Failed to init art method");
         return false;
@@ -281,10 +282,6 @@ bool InitNative(JNIEnv *env, const HookHandler &handler) {
     UpdateTrampoline(ArtMethod::GetEntryPointOffset());
     if (!Thread::Init(handler)) {
         LOGE("Failed to init thread");
-        return false;
-    }
-    if (!Class::Init(handler)) {
-        LOGE("Failed to init mirror class");
         return false;
     }
     if (!Runtime::Init(handler)) {
@@ -303,6 +300,29 @@ bool InitNative(JNIEnv *env, const HookHandler &handler) {
         LOGE("Failed to init scoped gc critical section");
         return false;
     }
+    if (!DexFile::Init(env, handler)) {
+        LOGE("Failed to init dex file");
+        return false;
+    }
+    const bool java_debuggable = IsJavaDebuggable(env);
+
+    // Acquire ART's GC/suspension guards before a hook can block a runnable thread.
+    // No JNI calls are allowed while these guards are held.
+    ScopedGCCriticalSection section(Thread::Current(), art::gc::kGcCauseDebugger,
+                                    art::gc::kCollectorTypeDebugger);
+    ScopedSuspendAll suspend("LSPlant Init", false);
+    // Release waiting callbacks before resuming threads or allowing GC, on every exit path.
+    HookHandler::InitScope scope;
+
+    ArtMethod::InitHooks(handler);
+    if (!Class::Init(handler)) {
+        LOGE("Failed to init mirror class");
+        return false;
+    }
+    if (!ClassLinker::InitHooks(handler)) {
+        LOGE("Failed to hook class linker");
+        return false;
+    }
     if (!JitCodeCache::Init(handler)) {
         LOGE("Failed to init jit code cache");
         return false;
@@ -311,26 +331,29 @@ bool InitNative(JNIEnv *env, const HookHandler &handler) {
         LOGE("Failed to init jit");
         return false;
     }
-    if (!DexFile::Init(env, handler)) {
-        LOGE("Failed to init dex file");
-        return false;
-    }
-    if (!Instrumentation::Init(env, handler)) {
+    if (!Instrumentation::Init(java_debuggable, handler)) {
         LOGE("Failed to init instrumentation");
         return false;
     }
-    if (!JniIdManager::Init(env, handler)) {
+    if (!JniIdManager::Init(java_debuggable, handler)) {
         LOGE("Failed to init jni id manager");
         return false;
     }
 
     // This should always be the last one
-    if (IsJavaDebuggable(env)) {
+    if (java_debuggable) {
         // Make the runtime non-debuggable as a workaround
         // when ShouldUseInterpreterEntrypoint inlined
         Runtime::Current()->SetJavaDebuggable(Runtime::RuntimeDebugState::kNonJavaDebuggable);
     }
     return true;
+}
+
+std::string GetUniqueName(const std::string &existing_name, const std::string_view &name) {
+    if (existing_name == name) [[unlikely]] {
+        return existing_name + "_";
+    }
+    return std::string{name};
 }
 
 std::tuple<jclass, jfieldID, jmethodID, jmethodID> BuildDex(JNIEnv *env, jobject class_loader,
@@ -368,9 +391,8 @@ std::tuple<jclass, jfieldID, jmethodID, jmethodID> BuildDex(JNIEnv *env, jobject
                              .access_flags(dex::kAccStatic)
                              .Encode();
 
-    auto hook_builder{cbuilder.CreateMethod(
-        generated_method_name == "{target}"sv ? method_name.data() : generated_method_name,
-        Prototype{return_type, parameter_types})};
+    auto hook_method_name = generated_method_name == "{target}" ? std::string{method_name} : generated_method_name;
+    auto hook_builder{cbuilder.CreateMethod(hook_method_name, Prototype{return_type, parameter_types})};
     // allocate tmp first because of wide
     auto tmp{hook_builder.AllocRegister()};
     hook_builder.BuildConst(tmp, static_cast<int>(parameter_types.size()));
@@ -406,7 +428,7 @@ std::tuple<jclass, jfieldID, jmethodID, jmethodID> BuildDex(JNIEnv *env, jobject
     }
     auto *hook_method = hook_builder.Encode();
 
-    auto backup_builder{cbuilder.CreateMethod("backup", Prototype{return_type, parameter_types})};
+    auto backup_builder{cbuilder.CreateMethod(GetUniqueName(hook_method_name, "backup"), Prototype{return_type, parameter_types})};
     if (return_type == TypeDescriptor::Void) {
         backup_builder.BuildReturn();
     } else if (return_type.is_wide()) {
@@ -880,6 +902,9 @@ using ::lsplant::IsHooked;
 
     JNI_SetStaticObjectField(env, built_class, hooker_field, hooker_object);
 
+    // Hold a valid backup before changing the entry point (upstream issue #198).
+    jobject global_backup = JNI_NewGlobalRef(env, reflected_backup);
+    if (!global_backup) return nullptr;
     if (DoHook(target, hook, backup)) {
         std::apply(
             [backup_method, target_method_id = env->FromReflectedMethod(target_method)](auto... v) {
@@ -888,7 +913,6 @@ using ::lsplant::IsHooked;
                  ...);
             },
             kInternalMethods);
-        jobject global_backup = JNI_NewGlobalRef(env, reflected_backup);
         RecordHooked(target, target->GetDeclaringClass()->GetClassDef(), global_backup, backup);
         if (!is_proxy) [[likely]] {
             RecordJitMovement(target, backup);
@@ -901,7 +925,7 @@ using ::lsplant::IsHooked;
         RecordDeoptimized(hook->GetDeclaringClass()->GetClassDef(), backup);
         return global_backup;
     }
-
+    env->DeleteGlobalRef(global_backup);
     return nullptr;
 }
 
@@ -920,14 +944,16 @@ using ::lsplant::IsHooked;
         LOGE("Unable to unhook a method that is not hooked");
         return false;
     }
-    // FIXME: not atomic, but should be fine
-    hooked_methods_.erase(backup);
-    proxied_backup_methods_.erase(backup);
     hooked_classes_.erase_if(target->GetDeclaringClass()->GetClassDef(), [&target](auto &it) {
         it.second.erase(target);
         return it.second.empty();
     });
+    // Encode before the backup is unregistered: with opaque JNI ids (java-debuggable runtime)
+    // this call goes through JniIdManager::EncodeGenericId, which relies on IsBackup().
     auto *backup_method = env->FromReflectedMethod(reflected_backup);
+    // FIXME: not atomic, but should be fine
+    hooked_methods_.erase(backup);
+    proxied_backup_methods_.erase(backup);
     env->DeleteGlobalRef(reflected_backup);
     if (DoUnHook(target, backup)) {
         std::apply(

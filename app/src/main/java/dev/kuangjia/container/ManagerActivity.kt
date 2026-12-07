@@ -232,9 +232,10 @@ abstract class ManagerActivity : AppCompatActivity() {
 
 internal object ManagerTouchGuard {
     private fun blocked(context: Context, event: MotionEvent): Boolean {
-        val flags = MotionEvent.FLAG_WINDOW_IS_OBSCURED or
-            if (Build.VERSION.SDK_INT >= 29) MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED else 0
-        return ManagerPreferences.store(context).getBoolean("block-obscured", true) && event.flags and flags != 0
+        // PARTIALLY_OBSCURED describes an overlay elsewhere in this window, not at the touch.
+        // Treating it as a blocked touch makes even a small status overlay disable every page.
+        return ManagerPreferences.store(context).getBoolean("block-obscured", true) &&
+            event.flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED != 0
     }
     class Filter {
         private var rejected = false

@@ -85,6 +85,7 @@ class MainActivity : ManagerActivity() {
         model.changed.observe(this) { update() }
         model.ensureLoaded()
         showThemeReveal()
+        window.decorView.post { offerCommonPermissions() }
     }
     override fun canNavigateBack() = ::model.isInitialized && (model.detail!=null || model.page!=ManagerPage.HOME)
     override fun navigateBack() {
@@ -531,7 +532,7 @@ class MainActivity : ManagerActivity() {
         }
         override fun getItemCount()=when(page) {
             ManagerPage.HOME -> 5
-            ManagerPage.SETTINGS -> 15
+            ManagerPage.SETTINGS -> 16
             else -> rows.size.coerceAtLeast(1)
         }
         override fun onCreateViewHolder(parent: ViewGroup,type: Int): Holder {
@@ -627,6 +628,21 @@ class MainActivity : ManagerActivity() {
         val overlay=ManagerThemeReveal(this,frame) { if(themeReveal===it) themeReveal=null }
         themeReveal=overlay
         host.addView(overlay,FrameLayout.LayoutParams(-1,-1))
+    }
+    private fun offerCommonPermissions() {
+        if(isFinishing || isDestroyed || model.detail!=null || dialog?.isShowing==true) return
+        val store=ManagerPreferences.store(this)
+        if(store.getBoolean("common-permissions-offered",false)) return
+        store.edit().putBoolean("common-permissions-offered",true).apply()
+        val missing=ManagerPermissions.missing(ManagerPermissions.groups(Build.VERSION.SDK_INT)) {
+            checkSelfPermission(it)==android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        if(missing.isEmpty()) return
+        dialog=ManagerDialogBuilder(this).setTitle("申请常用权限")
+            .setMessage("为导入应用申请通知、存储、相机、麦克风、位置、附近设备和电话状态权限。也可稍后在设置中按需申请。")
+            .setNegativeButton("稍后",null).setPositiveButton("申请") { _,_->
+                startActivity(Intent(this,PermissionsActivity::class.java).putExtra("request-common-permissions",true))
+            }.show()
     }
     private fun showTheme() { startActivity(Intent(this,ThemeSettingsActivity::class.java)) }
     private fun showAbout() {
@@ -729,7 +745,7 @@ class MainActivity : ManagerActivity() {
             body.addView(ui.heading(headings.getValue(index)))
             return
         }
-        ui.shape(holder.card,index in setOf(1,5,8,13),index in setOf(3,6,11,14))
+        ui.shape(holder.card,index in setOf(1,5,8,13),index in setOf(3,6,11,15))
         fun row(title: String, summary: String, icon: Int, value: String?=null,
                 checked: Boolean?=null, action: (() -> Unit)?=null, changed: ((Boolean) -> Unit)?=null,
                 animatedToggle: Boolean=false) {
@@ -746,7 +762,7 @@ class MainActivity : ManagerActivity() {
                         }.setNegativeButton("取消",null).show()
                 })
             2 -> row("主题设置","主题模式、强调色、调色板风格等",R.drawable.ic_palette,action={ showTheme() })
-            3 -> row("点按劫持缓解","屏蔽管理界面被遮挡时的触摸事件",R.drawable.ic_shield,
+            3 -> row("点按劫持缓解","拦截触点被悬浮窗遮挡的点击",R.drawable.ic_shield,
                 checked=appearance.blockObscured,animatedToggle=true,changed={ enabled ->
                     updateManagerPreferences { putBoolean("block-obscured",enabled) }
                 })
@@ -765,8 +781,11 @@ class MainActivity : ManagerActivity() {
             })
             11 -> row("采集输入卡顿","下一次启动采集一次，不记录输入文字",R.drawable.ic_bug_report,
                 checked=model.sampleInput,changed={ model.sampleInput=it })
-            13 -> row("关于喵盒","版本信息、错误报告与项目主页",R.drawable.ic_info,action={ showAbout() })
-            14 -> row("兼容说明","查看当前框架能力与验证范围",R.drawable.ic_info,action={
+            13 -> row("权限管理","申请常用权限并查看授权状态",R.drawable.ic_shield,action={
+                startActivity(Intent(this,PermissionsActivity::class.java))
+            })
+            14 -> row("关于喵盒","版本信息、错误报告与项目主页",R.drawable.ic_info,action={ showAbout() })
+            15 -> row("兼容说明","查看当前框架能力与验证范围",R.drawable.ic_info,action={
                 dialog=ManagerDialogBuilder(this).setTitle("兼容说明")
                     .setMessage("系统与模块兼容性以实际测试结果为准。模块回调完成不代表菜单已加载；多进程及全部模块能力尚未覆盖。")
                     .setPositiveButton("知道了",null).show()

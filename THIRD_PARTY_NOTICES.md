@@ -28,3 +28,13 @@ API100 保留独立源码并编译为宿主内部 APK 资源。XSharedPreference
 ## 管理界面动态配色（0.2.56）
 
 Material Color Utilities固定提交`158b9c185a25c53fddd051cba811d542e6b94d68`，Apache-2.0，28份必需Java源码保存在`third_party/material-color-utilities`；原版权保留，仅重定位包名并移除无运行时语义的Error Prone注解。支持2021/2025规范及Tonal Spot/Vibrant/Expressive/Neutral。Android颜色资源加载沿Material Components 1.12.0的两份Apache-2.0源码，位于`third_party/material-color-loader`；使用管理Activity独立ResourcesLoader，不修改guest资源。具体出处见各目录ORIGIN.md。
+
+## ART 压缩符号表
+
+XZ Embedded 固定提交 `52f2742ffcc8e19ad8fed94c03b8b16337b28bd0`，采用 0BSD 许可。构建所需的 LZMA2 解码器、完整性校验和头文件保存在 `third_party/xz-embedded/`，原始 COPYING 和 AUTHORS 保留。用于读取 ART 自带的 `.gnu_debugdata` 符号表。
+
+## LSPlant 兼容修正
+
+基础版本保持固定，回移上游已合入的初始化发布、GC 时序、访问标记、备份命名与卸载顺序修正，并修正备份全局引用分配顺序。完整提交号和差异说明见 third_party/lsplant/ORIGIN.md，原始版权及 LGPL-3.0 许可保留。
+
+Dobby 另回移 x86_64 条件跳转修正，并调整固定地址内存分配，防止覆盖已存在映射；出处和合入状态见 third_party/dobby/ORIGIN.md，原 Apache-2.0 许可保持。

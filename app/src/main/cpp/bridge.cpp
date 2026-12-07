@@ -1,4 +1,7 @@
 #include <jni.h>
+#include "ArtElfImage.h"
+#include <memory>
+#include <limits>
 #include <dobby.h>
 #include <elf.h>
 #include <link.h>
@@ -49,7 +52,7 @@ extern "C" int kuangjia_art_log(int priority, const char* tag, const char* forma
 // Read the loaded ART file's symbol tables; dlsym alone omits hidden ART symbols.
 class ArtSymbols {
     uintptr_t base = 0;
-    std::vector<char> file;
+    std::unique_ptr<ArtElfImage> image_;
 public:
     ArtSymbols() {
         struct Image { uintptr_t base; std::string path; } image{};
@@ -76,38 +79,18 @@ public:
         }
         base = image.base;
         std::ifstream in(image.path, std::ios::binary);
-        file.assign(std::istreambuf_iterator<char>(in), {});
+        std::vector<char> file(std::istreambuf_iterator<char>(in), {});
         note("ART=" + image.path + "; bytes=" + std::to_string(file.size()) + "; page=" + std::to_string(getpagesize()));
         if (!base) note("ART_MAPPING_NOT_FOUND");
         if (file.empty()) note("ART_FILE_NOT_READABLE");
+        else image_ = std::make_unique<ArtElfImage>(std::move(file));
     }
-    bool loaded() const { return base != 0 && !file.empty(); }
-    void* find(std::string_view name, bool prefix = false) const {        if (!base || file.size() < sizeof(Elf64_Ehdr)) return nullptr;
-        auto* e = reinterpret_cast<const Elf64_Ehdr*>(file.data());
-        if (memcmp(e->e_ident, ELFMAG, SELFMAG) || e->e_ident[EI_CLASS] != ELFCLASS64 ||
-            e->e_shentsize != sizeof(Elf64_Shdr) || e->e_shoff > file.size() ||
-            e->e_shnum > (file.size() - e->e_shoff) / sizeof(Elf64_Shdr)) return nullptr;
-        auto* sections = reinterpret_cast<const Elf64_Shdr*>(file.data() + e->e_shoff);
-        for (int i = 0; i < e->e_shnum; ++i) {
-            auto& s = sections[i];
-            if ((s.sh_type != SHT_SYMTAB && s.sh_type != SHT_DYNSYM) || s.sh_link >= e->e_shnum) continue;
-            auto& strings = sections[s.sh_link];
-            if (s.sh_offset > file.size() || s.sh_size > file.size() - s.sh_offset ||
-                strings.sh_offset > file.size() || strings.sh_size > file.size() - strings.sh_offset) continue;
-            auto* symbols = reinterpret_cast<const Elf64_Sym*>(file.data() + s.sh_offset);
-            for (size_t j = 0; j < s.sh_size / sizeof(Elf64_Sym); ++j) {
-                auto& symbol = symbols[j];
-                if (!symbol.st_value || symbol.st_shndx == SHN_UNDEF || symbol.st_name >= strings.sh_size) continue;
-                const char* text = file.data() + strings.sh_offset + symbol.st_name;
-                size_t max = strings.sh_size - symbol.st_name;
-                size_t len = strnlen(text, max);
-                if (len == max) continue;
-                std::string_view candidate(text, len);
-                if (prefix ? candidate.starts_with(name) : candidate == name)
-                    return reinterpret_cast<void*>(base + symbol.st_value);
-            }
-        }
-        return nullptr;
+    bool loaded() const { return base != 0 && image_ != nullptr; }
+    void* find(std::string_view name, bool prefix = false) const {
+        if (!loaded()) return nullptr;
+        const auto value = image_->find(name, prefix);
+        if (!value || *value > std::numeric_limits<uintptr_t>::max() - base) return nullptr;
+        return reinterpret_cast<void*>(base + *value);
     }
 };
 static bool ready = false;

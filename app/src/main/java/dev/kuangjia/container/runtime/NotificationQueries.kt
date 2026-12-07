@@ -1,6 +1,8 @@
 package dev.kuangjia.container.runtime
 
 import android.annotation.SuppressLint
+import android.os.Build
+import java.lang.reflect.Method
 import dev.kuangjia.container.hook.HookEngine
 import io.github.libxposed.api.XposedInterface.*
 import java.util.concurrent.atomic.AtomicBoolean
@@ -11,16 +13,23 @@ internal object NotificationQueries {
     private const val METHOD = "areNotificationsEnabled"
     private var binding: Binding? = null
 
-    // JNI initialization stops before ready=true if Hidden API exemptions fail. This narrow
-    // exception covers the SDK access-list restriction, not missing/OEM-changed signatures.
+    // Android 17 removed this Binder transaction. NotificationManager now checks
+    // POST_NOTIFICATIONS through Context.checkSelfPermission; GuestContext already delegates
+    // that check to the host Context, so no package-identity hook is needed on that path.
     @SuppressLint("SoonBlockedPrivateApi")
+    internal fun legacyQueryMethod(sdk: Int, proxy: () -> Class<*> = { Class.forName(PROXY) }): Method? {
+        if (sdk >= 37) return null
+        return proxy().getDeclaredMethod(METHOD, String::class.java).also { method ->
+            check(method.returnType == Boolean::class.javaPrimitiveType) { "Unsupported notification query signature: $method" }
+        }
+    }
+
     @Synchronized fun install() {
         val identity = checkNotNull(GuestProcesses.currentIdentityOrNull()) { "Notification query requires an active guest identity" }
         binding?.let { check(it.isBoundTo(identity)) { "Notification query session cannot change" }; return }
+        val method = legacyQueryMethod(Build.VERSION.SDK_INT) ?: return
         val next = Binding(identity, GuestProcesses::currentIdentityOrNull)
         next.install { hook ->
-            val method = Class.forName(PROXY).getDeclaredMethod(METHOD, String::class.java)
-            check(method.returnType == Boolean::class.javaPrimitiveType) { "Unsupported notification query signature: $method" }
             HookEngine.builder(method, this).setExceptionMode(ExceptionMode.PASSTHROUGH).intercept(hook)
         }
         binding = next
