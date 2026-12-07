@@ -54,12 +54,23 @@ internal object GuestNetworkPolicy {
             @SuppressLint("SoonBlockedPrivateApi")
             fun read(context: Context): Rules {
                 check(NativeBridge.ensureHiddenApiExemptions()) { "Network rules require Hidden API exemption" }
-                val config = call(NetworkSecurityPolicy::class.java.getDeclaredMethod("getApplicationConfigForPackage",
-                    Context::class.java, String::class.java), null, context, context.packageName)!!
+                val config = call(applicationConfigMethod(), null, context, context.packageName)!!
                 val type = config.javaClass
                 return Rules(config, type.getMethod("isCleartextTrafficPermitted"),
                     type.getMethod("isCleartextTrafficPermitted", String::class.java),
                     call(type.getMethod("hasPerDomainConfigs"), config) as Boolean)
+            }
+
+            // Android 17 moved the entry point to ApplicationConfig; earlier releases expose it on
+            // NetworkSecurityPolicy. Both resolve the guest through createPackageContext and
+            // getApplicationInfo, which the container context already answers for the guest APK.
+            private fun applicationConfigMethod(): Method {
+                val moved = try {
+                    Class.forName("android.security.net.config.ApplicationConfig").getDeclaredMethod(
+                        "createInstanceForPackage", Context::class.java, String::class.java)
+                } catch (_: ClassNotFoundException) { null } catch (_: NoSuchMethodException) { null }
+                return moved ?: NetworkSecurityPolicy::class.java.getDeclaredMethod(
+                    "getApplicationConfigForPackage", Context::class.java, String::class.java)
             }
         }
     }
