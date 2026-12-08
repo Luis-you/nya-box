@@ -22,17 +22,18 @@ object LauncherCatalog {
             require(entry.size in 8..(8 * 1024 * 1024)) { "Manifest too large" }
             parseNames(zip.getInputStream(entry).use { it.readBytes() }, category) { resources?.getString(it) }
         }
+        val declarations = ActivityDeclarations.unique(activities)
         val notes = names.map { name ->
-            val a = activities.firstOrNull { qualify(it.packageName, name) == it.name }
+            val a = declarations.firstOrNull { qualify(it.packageName, name) == it.name }
             if (a == null) "candidate=$name rejected=missing_ActivityInfo" else
                 "candidate=$name component=${a.name} target=${a.targetActivity} enabled=${a.enabled} appEnabled=${a.applicationInfo?.enabled} exported=${a.exported}"
         }
-        val entries = activities.filter { activity ->
+        val entries = declarations.filter { activity ->
             eligible(activity.enabled, activity.applicationInfo.enabled, activity.exported) &&
                 names.any { qualify(activity.packageName, it) == activity.name }
         }.map { LaunchEntry(it.name, it.targetActivity?.let { target -> qualify(it.packageName, target) } ?: it.name,
             runCatching { it.nonLocalizedLabel?.toString() ?: if (it.labelRes != 0) resources?.getString(it.labelRes) else null }.getOrNull() ?: it.name.substringAfterLast('.')) }
-            .distinctBy { it.name }.sortedBy { it.name }
+            .sortedBy { it.name }
         return LauncherInspection(entries, (notes + "result=${if(entries.isEmpty()) "NO_ELIGIBLE_ENTRY" else "READY"} candidates=${names.size} entries=${entries.size}").joinToString("\n"))
     }
     fun qualify(pkg: String, name: String) = if (name.startsWith('.')) pkg + name else if ('.' !in name) "$pkg.$name" else name

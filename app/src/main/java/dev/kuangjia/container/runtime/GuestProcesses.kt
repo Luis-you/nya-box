@@ -140,10 +140,11 @@ object GuestProcesses {
 
     /** The alias keeps its identity/metadata; its implementation and process come from the target. */
     @JvmStatic fun activity(info: PackageInfo, name: String): ActivityInfo {
-        val declared = info.activities.orEmpty().firstOrNull { it.name == name }
+        val declared = dev.kuangjia.container.store.ActivityDeclarations.resolve(info.activities.orEmpty(), info.packageName, name)
             ?: error("Unknown guest activity: ${info.packageName}/$name")
         val target = declared.targetActivity?.let { targetName ->
-            info.activities.orEmpty().firstOrNull { it.name == targetName && it.targetActivity == null }
+            dev.kuangjia.container.store.ActivityDeclarations.resolve(info.activities.orEmpty(), info.packageName, targetName)
+                ?.takeIf { it.targetActivity == null }
                 ?: error("Missing activity-alias target: $targetName")
         } ?: declared
         return ActivityInfo(declared).apply { processName = component(target) }

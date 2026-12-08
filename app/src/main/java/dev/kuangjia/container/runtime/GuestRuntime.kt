@@ -384,7 +384,7 @@ object GuestRuntime {
                         val name = (first as ComponentName).className
                         val parsed = if (pkg == active) info else packageInfo(record)
                         val component = when (method.name) {
-                            "getActivityInfo" -> parsed.activities?.find { it.name == name }
+                            "getActivityInfo" -> ActivityDeclarations.resolve(parsed.activities.orEmpty(), pkg!!, name)
                             "getServiceInfo" -> parsed.services?.find { it.name == name }
                             "getProviderInfo" -> {
                                 val raw = chain.args.getOrNull(1)

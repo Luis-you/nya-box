@@ -45,7 +45,8 @@ object LaunchSessions {
     @Synchronized @JvmOverloads fun begin(context: Context,pkg: String,entry: String,purpose: dev.kuangjia.container.store.LaunchPurpose = dev.kuangjia.container.store.LaunchPurpose.APPLICATION): String {
         val id=UUID.randomUUID().toString(); val record=PackageStore(context).find(pkg)
         val metadata=JSONObject().put("id",id).put("start",System.currentTimeMillis()).put("package",pkg).put("entry",entry)
-            .put("purpose",purpose.name).put("container",BuildConfig.VERSION_NAME).put("gameVersion",record.version).put("gameSha256",record.sha256)
+            .put("purpose",purpose.name).put("container",BuildConfig.VERSION_NAME).put("containerCode",BuildConfig.VERSION_CODE)
+            .put("gameVersion",record.version).put("gameSha256",record.sha256)
         File(directory(context,id),"session.json").writeText(metadata.toString())
         File(root(context),"latest").writeText(id)
         RuntimeLog.session(context,id,"control")
@@ -57,8 +58,11 @@ object LaunchSessions {
         val dir=directory(context,id)
         File(dir,"pid").writeText(Process.myPid().toString())
         RuntimeLog.session(context,id,"guest")
-        RuntimeLog.line("SESSION_GUEST id=$id pid=${Process.myPid()} version=${BuildConfig.VERSION_NAME}")
+        RuntimeLog.line("SESSION_GUEST id=$id pid=${Process.myPid()} version=${BuildConfig.VERSION_NAME} code=${BuildConfig.VERSION_CODE}")
         RuntimeLog.line("DEVICE sdk=${Build.VERSION.SDK_INT} abis=${Build.SUPPORTED_ABIS.joinToString()}\n${dev.kuangjia.container.hook.NativeBridge.diagnostics()}")
+        runCatching { SessionDiagnostics.start(dir,id) }.onFailure {
+            RuntimeLog.line("SESSION_DIAGNOSTICS_UNAVAILABLE type=${it.javaClass.name}")
+        }
     }
     fun attach(context: Context,id: String,binder: IBinder) {
         val app=context.applicationContext
@@ -152,9 +156,10 @@ object LaunchSessions {
         collect(context,id)
         val dir=SessionHistory.existing(File(context.filesDir,"sessions"),id) ?: return "该会话已清理或不存在"
         return "launcher-inspection (current inventory)\n${PackageStore(context).launcherReport()}\n\n" +
-            listOf("session.json", "control.log", "guest.log", "exit.txt").joinToString("\n\n") { name ->
+            (listOf("session.json", "control.log", "guest.log", "exit.txt") + SessionDiagnostics.logNames).joinToString("\n\n") { name ->
                 val file = File(dir, name)
-                val text = if (name.endsWith(".log")) SessionLog(file).read()
+                val text = if (name in SessionDiagnostics.logNames && !file.exists()) "暂无记录（旧会话或尚未采样，不代表运行正常）"
+                    else if (name.endsWith(".log")) SessionLog(file).read()
                     else if (file.exists()) file.readText() else "暂无记录"
                 "$name\n$text"
             }

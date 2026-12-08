@@ -9,7 +9,8 @@ internal object SessionHistory {
     private val idPattern = Regex("[a-zA-Z0-9-]+")
     private val files = setOf("session.json", "pid", "stop-requested", "exit.txt",
         "control.log", "control.log.tail", "control.log.tail.prev",
-        "guest.log", "guest.log.tail", "guest.log.tail.prev")
+        "guest.log", "guest.log.tail", "guest.log.tail.prev") +
+        SessionDiagnostics.logNames.flatMap { listOf(it, "$it.tail", "$it.tail.prev") }
 
     data class Result(val removed: Int, val retained: Int, val failures: List<String>) {
         fun summary(): String = "已清理 $removed 条历史会话" +

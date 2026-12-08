@@ -51,7 +51,6 @@ internal object GuestNetworkPolicy {
 
         companion object {
             // Direct use by compiled regression fixtures still needs the Hidden API exemption.
-            @SuppressLint("SoonBlockedPrivateApi")
             fun read(context: Context): Rules {
                 check(NativeBridge.ensureHiddenApiExemptions()) { "Network rules require Hidden API exemption" }
                 val config = call(applicationConfigMethod(), null, context, context.packageName)!!
@@ -64,6 +63,8 @@ internal object GuestNetworkPolicy {
             // Android 17 moved the entry point to ApplicationConfig; earlier releases expose it on
             // NetworkSecurityPolicy. Both resolve the guest through createPackageContext and
             // getApplicationInfo, which the container context already answers for the guest APK.
+            // Rules.read checks the existing JNI Hidden API setup before resolving either entry.
+            @SuppressLint("SoonBlockedPrivateApi")
             private fun applicationConfigMethod(): Method {
                 val moved = try {
                     Class.forName("android.security.net.config.ApplicationConfig").getDeclaredMethod(

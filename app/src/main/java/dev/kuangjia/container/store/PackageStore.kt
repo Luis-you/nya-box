@@ -241,9 +241,12 @@ class PackageStore(private val context: Context) {
             PackageArtifacts.clean(root, readRecords(), File(context.filesDir, "guests"))
         }
     }
+    // Preserve both platform-selected certificate views. Legacy callers still request
+    // GET_SIGNATURES; reconstructing it from current signers would break key rotation.
+    @Suppress("DEPRECATION")
     fun parse(file: File): PackageInfo = context.packageManager.getPackageArchiveInfo(file.path,
         PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or PackageManager.GET_PROVIDERS or
-            PackageManager.GET_RECEIVERS or PackageManager.GET_META_DATA or PackageManager.GET_SIGNING_CERTIFICATES or
+            PackageManager.GET_RECEIVERS or PackageManager.GET_META_DATA or PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES or
             PackageManager.GET_PERMISSIONS or PackageManager.MATCH_DISABLED_COMPONENTS)
         ?.also { it.applicationInfo?.apply { sourceDir = file.path; publicSourceDir = file.path } }
         ?: error("无法解析 APK")

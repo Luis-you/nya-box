@@ -7,6 +7,7 @@ import android.content.pm.PackageInfo
 import android.os.Bundle
 import dev.kuangjia.container.store.LaunchPurpose
 import dev.kuangjia.container.store.LauncherCatalog
+import dev.kuangjia.container.store.ActivityDeclarations
 import dev.kuangjia.container.store.ModulePolicy
 import java.io.File
 
@@ -192,7 +193,8 @@ object ActivityProxyRegistry {
 
     internal fun targetInfo(info: PackageInfo, declared: ActivityInfo): ActivityInfo {
         val name = declared.targetActivity ?: declared.name
-        return info.activities.orEmpty().singleOrNull { it.name == name && it.targetActivity == null }
+        return ActivityDeclarations.resolve(info.activities.orEmpty(), info.packageName, name)
+            ?.takeIf { it.targetActivity == null }
             ?: error("Missing canonical Activity target: $name")
     }
     internal fun bucket(info: ActivityInfo): Int {
