@@ -71,6 +71,10 @@ class PackageStore(private val context: Context) {
     private val entryPreferences get() = context.getSharedPreferences("launch-entries", Context.MODE_PRIVATE)
     @JvmOverloads fun launchers(name: String, purpose: LaunchPurpose = LaunchPurpose.APPLICATION): List<LaunchEntry> {
         val record=find(name)
+        cachedLaunchers(record,purpose)?.let {
+            dev.kuangjia.container.runtime.RuntimeLog.line("LAUNCHER_CACHE_HIT package=$name purpose=$purpose entries=${it.size}")
+            return it
+        }
         val apk=File(record.apk)
         val header="version=${dev.kuangjia.container.BuildConfig.VERSION_NAME} package=$name apkSha256=${record.sha256} time=${System.currentTimeMillis()}"
         try {
@@ -80,10 +84,39 @@ class PackageStore(private val context: Context) {
             val settings = if (purpose == LaunchPurpose.MODULE_SETTINGS) LauncherCatalog.inspect(apk,info.activities.orEmpty(),resources,LauncherCatalog.MODULE_SETTINGS) else null
             val result=if (settings != null && settings.entries.isNotEmpty()) settings else LauncherCatalog.inspect(apk,info.activities.orEmpty(),resources)
             saveInspection(name,"$header\n${result.details}")
+            saveLauncherCache(record,purpose,result.entries)
             return result.entries
         } catch(e: Exception) {
             saveInspection(name,"$header\nresult=PARSE_FAILED ${e.javaClass.name}: ${e.message}")
             throw e
+        }
+    }
+    // Entry inspection parses the whole APK; the result only depends on the recorded digest, so
+    // cache it beside the package instead of re-parsing gigabytes in control and guest processes.
+    private fun launcherCache(record: PackageRecord, purpose: LaunchPurpose) =
+        File(root,"${record.name}/launchers-${purpose.name.lowercase(java.util.Locale.ROOT)}.json")
+    private fun cachedLaunchers(record: PackageRecord, purpose: LaunchPurpose): List<LaunchEntry>? = try {
+        val file=launcherCache(record,purpose)
+        if(!file.isFile) null else {
+            val json=JSONObject(file.readText())
+            if(json.optString("sha256")!=record.sha256) null else {
+                val entries=json.getJSONArray("entries")
+                (0 until entries.length()).map { index ->
+                    val entry=entries.getJSONObject(index)
+                    LaunchEntry(entry.getString("name"),entry.getString("target"),entry.getString("label"))
+                }
+            }
+        }
+    } catch(_: Exception) { null }
+    private fun saveLauncherCache(record: PackageRecord, purpose: LaunchPurpose, entries: List<LaunchEntry>) {
+        runCatching {
+            val file=launcherCache(record,purpose)
+            val temp=File(file.parentFile,"${file.name}.tmp")
+            temp.writeText(JSONObject().put("sha256",record.sha256).put("purpose",purpose.name)
+                .put("entries",JSONArray(entries.map {
+                    JSONObject().put("name",it.name).put("target",it.target).put("label",it.label)
+                })).toString())
+            check(temp.renameTo(file)) { "无法写入启动入口缓存" }
         }
     }
     private fun saveInspection(name: String, text: String) {

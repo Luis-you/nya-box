@@ -119,6 +119,9 @@ object GuestRuntime {
     fun windowResources(metrics: android.util.DisplayMetrics, configuration: android.content.res.Configuration): Resources =
         if (resources is android.content.res.XResources) android.content.res.XResources(resources.assets, metrics, configuration, info.applicationInfo!!.sourceDir, info.packageName)
         else Resources(resources.assets, metrics, configuration)
+    /** True when prepare() will take the no-op path and keep the parsed guest state. */
+    internal fun isPrepared(name: String, purpose: LaunchPurpose): Boolean =
+        active == name && ready && purpose == launchPurpose
     @JvmOverloads fun prepare(name: String, purpose: LaunchPurpose = launchPurpose, entry: String? = null, expectedProcess: String? = null,
                               progress: ((String) -> Unit)? = null) {
         requireInstalled()
