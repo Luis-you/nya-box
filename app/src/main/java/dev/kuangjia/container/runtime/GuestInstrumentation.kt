@@ -251,6 +251,7 @@ object GuestInstrumentation {
             val result = chain.proceed(args)
             if (name == "callActivityOnCreate") {
                 binding.created = true
+                finishActivitySetup(activity, binding)
                 diagnostic { WindowDiagnostics.activityCreated(activity) }
             }
             observeCurrent("activity-$stage")
@@ -302,16 +303,24 @@ object GuestInstrumentation {
         } else GuestRuntime.originalIntent(activity.intent, activity.javaClass.classLoader ?: GuestRuntime.loader)
         activity.setTheme(GuestContext.selectTheme(info.themeResource, GuestRuntime.info.applicationInfo!!.targetSdkVersion))
         installConfigurationHook(activity)
+        binding.prepared = true
+        diagnostic { RuntimeLog.line("ACTIVITY_CREATE ${info.name}") }
+    }
+    /**
+     * Deferred until the guest's onCreate ran. Reading decorView before it installs the platform
+     * ActionBar first, so a Unity activity's requestWindowFeature(FEATURE_NO_TITLE) can no longer
+     * remove it and a stray title bar covers the top of the game.
+     */
+    private fun finishActivitySetup(activity: Activity, binding: Binding) {
+        val info = binding.launch.info
         val decor = activity.window.decorView
         val observer = decor.viewTreeObserver
         val focus = ViewTreeObserver.OnWindowFocusChangeListener { focused -> diagnostic {
-            activityContext.syncResources()
+            (activity.baseContext as? GuestActivityContext)?.syncResources()
             RuntimeLog.line("ACTIVITY_WINDOW ${info.name} focus=$focused requested=${activity.requestedOrientation} orientation=${activity.resources.configuration.orientation} softInput=${activity.window.attributes.softInputMode}")
         } }
         binding.cleanup = { WindowDiagnostics.removeFocusObservers(decor, observer, focus) }
         diagnostic { observer.addOnWindowFocusChangeListener(focus); WindowDiagnostics.track(activity) }
-        binding.prepared = true
-        diagnostic { RuntimeLog.line("ACTIVITY_CREATE ${info.name}") }
     }
 
     private fun binding(activity: Activity): Binding? = synchronized(bindings) { bindings[activity] }
