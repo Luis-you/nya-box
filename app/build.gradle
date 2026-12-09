@@ -56,7 +56,7 @@ tasks.register('generateActivityProxies') {
                         "package dev.kuangjia.container.runtime;\npublic final class ${simpleName} extends ProxyActivity {}\n", 'UTF-8')
                     def orientation = orientationNames[bucket.intdiv(2)]
                     declarations.append('        <activity android:name="dev.kuangjia.container.runtime.').append(simpleName)
-                        .append('" android:process=":guest" android:taskAffinity="${applicationId}.guest" android:exported="false" android:launchMode="')
+                        .append('" android:process=":guest" android:taskAffinity="${applicationId}.guest" android:theme="@style/Theme.Kuangjia.Proxy" android:exported="false" android:launchMode="')
                         .append(launchMode).append('"')
                     if (orientation != null) {
                         // Same intentional orientation profiles as the original proxies, whose lint

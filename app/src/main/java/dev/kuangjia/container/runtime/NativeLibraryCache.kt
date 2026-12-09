@@ -1,6 +1,7 @@
 package dev.kuangjia.container.runtime
 
 import android.os.SystemClock
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -16,6 +17,7 @@ import java.util.zip.ZipFile
 /** The extracted libraries are a rebuildable cache of the already imported APK. */
 internal object NativeLibraryCache {
     private const val BUFFER_BYTES = 64 * 1024
+    private const val VERIFIED = ".verified.json"
     private val extractLock = Any()
     private val digest = Regex("[a-f0-9]{64}")
     internal val instructionSets = setOf("arm64", "x86_64")
@@ -34,7 +36,7 @@ internal object NativeLibraryCache {
         name.none { it == '/' || it == '\\' || it == '\u0000' }
 
     private val partName = Regex("extract-[0-9]+\\.part")
-    fun isExtractedCacheName(name: String): Boolean = isLibraryName(name) ||
+    fun isExtractedCacheName(name: String): Boolean = name == VERIFIED || isLibraryName(name) ||
         (name.endsWith(".part") && isLibraryName(name.removeSuffix(".part"))) || partName.matches(name)
 
     // This is a free-space preflight. The write is still authoritative, and launch must not
@@ -44,8 +46,11 @@ internal object NativeLibraryCache {
         val actual = directory(data, sha256, abi)
         val started = SystemClock.elapsedRealtime()
         prepareDirectories(data, actual)
+        val verified = readVerified(actual)
         var files = 0
         var bytes = 0L
+        var fullChecks = 0
+        var statChecks = 0
         val buffer = ByteArray(BUFFER_BYTES)
         ZipFile(apk).use { zip ->
             val prefix = "lib/$abi/"
@@ -60,7 +65,19 @@ internal object NativeLibraryCache {
                     entry to File(actual, name)
                 }.toList()
             require(entries.map { it.second.name }.toSet().size == entries.size) { "Duplicate native library names in the APK" }
-            val rebuild = entries.filterNot { (entry, file) -> valid(file, entry, buffer) }
+            // A completed extraction is recorded with each file's size/mtime. Re-reading every
+            // .so for CRC made large Unity games spend seconds here on every launch; a stat match
+            // is enough until the file changes, and any mismatch falls back to the full check.
+            val rebuild = entries.filterNot { (entry, file) ->
+                if (matchesVerified(file, entry, verified)) {
+                    statChecks++
+                    ensureReadOnly(file)
+                    true
+                } else {
+                    fullChecks++
+                    valid(file, entry, buffer)
+                }
+            }
             val needed = rebuild.sumOf { (entry, _) -> entry.size.coerceAtLeast(0) }
             val usable = data.usableSpace
             if (usable > 0) require(needed <= usable) {
@@ -70,6 +87,9 @@ internal object NativeLibraryCache {
                 bytes += rebuild(zip, entry, file, buffer)
                 files++
             }
+            if (files > 0 || fullChecks > 0) writeVerified(actual, entries.map { it.second })
+            RuntimeLog.line("NATIVE_CACHE_READY digest=${sha256.take(12)} abi=$abi entries=${entries.size} " +
+                "rebuilt=$files fullChecks=$fullChecks statChecks=$statChecks bytes=$bytes elapsedMs=${SystemClock.elapsedRealtime() - started}")
         }
         if (files > 0) RuntimeLog.line("NATIVE_EXTRACT digest=${sha256.take(12)} abi=$abi files=$files bytes=$bytes elapsedMs=${SystemClock.elapsedRealtime() - started} directory=${actual.path}")
         actual
@@ -93,6 +113,44 @@ internal object NativeLibraryCache {
         check(Files.isDirectory(path, NOFOLLOW_LINKS)) { "Invalid native cache directory: ${file.name}" }
     }
 
+    private fun ensureReadOnly(file: File) {
+        if (!file.canWrite()) return
+        check(file.setReadOnly()) { "Cannot make native cache read-only: ${file.name}" }
+    }
+
+    private fun matchesVerified(file: File, entry: ZipEntry, verified: Map<String, Pair<Long, Long>>): Boolean = try {
+        val record = verified[file.name]
+        val path = file.toPath()
+        record != null && entry.size >= 0 && Files.exists(path, NOFOLLOW_LINKS) &&
+            Files.isRegularFile(path, NOFOLLOW_LINKS) && Files.size(path) == record.first &&
+            Files.getLastModifiedTime(path).toMillis() == record.second
+    } catch (_: Exception) { false }
+
+    private fun readVerified(actual: File): Map<String, Pair<Long, Long>> = try {
+        val json = JSONObject(File(actual, VERIFIED).readText())
+        val files = json.getJSONObject("files")
+        files.keys().asSequence().associateWith { name ->
+            val item = files.getJSONObject(name)
+            item.getLong("size") to item.getLong("mtime")
+        }
+    } catch (_: Exception) { emptyMap() }
+
+    private fun writeVerified(actual: File, files: List<File>) {
+        runCatching {
+            val json = JSONObject()
+            for (file in files) {
+                val path = file.toPath()
+                if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) continue
+                json.put(file.name, JSONObject().put("size", Files.size(path))
+                    .put("mtime", Files.getLastModifiedTime(path).toMillis()))
+            }
+            val marker = File(actual, VERIFIED)
+            val temp = File(actual, "$VERIFIED.tmp")
+            temp.writeText(JSONObject().put("version", 1).put("files", json).toString())
+            check(temp.renameTo(marker)) { "Cannot write native cache marker" }
+        }
+    }
+
     private fun valid(file: File, entry: ZipEntry, buffer: ByteArray): Boolean {
         val path = file.toPath()
         if (!Files.exists(path, NOFOLLOW_LINKS)) return false
@@ -110,7 +168,7 @@ internal object NativeLibraryCache {
             }
         }
         if (bytes != entry.size || crc.value != entry.crc) return false
-        check(file.setReadOnly()) { "Cannot make native cache read-only: ${file.name}" }
+        ensureReadOnly(file)
         return true
     }
 

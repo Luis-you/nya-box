@@ -34,6 +34,7 @@ class GuestService : Service() {
                         // instead of a single frozen string while a large APK is set up on this
                         // thread. A failing send must never abort the launch.
                         val recipient = message.replyTo
+                        val warm = GuestRuntime.isPrepared(name, purpose)
                         GuestRuntime.prepare(name, purpose, entry) { stage ->
                             runCatching {
                                 recipient?.send(Message.obtain().apply { what = PROGRESS; data = Bundle().apply {
@@ -41,9 +42,11 @@ class GuestService : Service() {
                                 } })
                             }
                         }
-                        // Only the manager launch resets the dedicated guest task, not the guest Intent.
-                        reply.data.putParcelable("intent", GuestRuntime.routeActivity(GuestRuntime.launchIntent())
-                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                        // Clearing the task destroys the running Unity activity and can take the
+                        // whole guest process with it. A warm relaunch only brings the task back.
+                        val intent = GuestRuntime.routeActivity(GuestRuntime.launchIntent())
+                        if (!warm) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                        reply.data.putParcelable("intent", intent)
                     }
                     else -> error("Unknown command")
                 }

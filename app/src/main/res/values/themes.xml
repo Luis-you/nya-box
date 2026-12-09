@@ -31,6 +31,13 @@
 <item name="android:textColorSecondary">@color/ui_onSurfaceVariant</item>
 <item name="android:colorBackground">@color/ui_surface</item>
 </style>
+<style name="Theme.Kuangjia.Proxy" parent="@android:style/Theme.Translucent.NoTitleBar">
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:backgroundDimEnabled">false</item>
+    <item name="android:windowDisablePreview">true</item>
+</style>
 <style name="Theme.Kuangjia.Manager.Subpage" parent="Theme.Kuangjia.Manager">
     <item name="android:windowIsTranslucent">@bool/manager_subpage_translucent</item>
     <item name="android:windowIsFloating">false</item>

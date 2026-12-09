@@ -225,6 +225,15 @@ class ManagerModel(app: Application) : AndroidViewModel(app) {
             post { exportText=null }; "完整诊断已导出"
         }
     }
+    /** The guest process hosts one prepared identity; only a matching session may be reused. */
+    private fun sameGuestRunning(name: String,purpose: LaunchPurpose): Boolean {
+        if(purpose!=LaunchPurpose.APPLICATION) return false
+        val alive=context.getSystemService(ActivityManager::class.java).runningAppProcesses.orEmpty()
+            .any { it.processName=="${context.packageName}:guest" && it.uid==Process.myUid() }
+        if(!alive) return false
+        val latest=runCatching { LaunchSessions.readLatestSnapshot(context) }.getOrNull()
+        return latest?.packageName==name && latest.purpose==LaunchPurpose.APPLICATION
+    }
     private fun stopGuest() {
         val targets=context.getSystemService(ActivityManager::class.java).runningAppProcesses.orEmpty()
             .filter { it.processName=="${context.packageName}:guest" && it.uid==Process.myUid() }
@@ -274,7 +283,11 @@ class ManagerModel(app: Application) : AndroidViewModel(app) {
                 if(selected==null) post { busy=false; message="请选择启动入口"; choice=EntryChoice(name,entries.map { "${it.label}\n${it.name}" },entries.map { it.name },purpose); notifyUi() }
                 else {
                     check(entries.any { it.name==selected }) { "入口已失效" }
-                    store.selectEntry(name,selected,purpose); stopGuest(); val session=LaunchSessions.begin(context,name,selected,purpose)
+                    store.selectEntry(name,selected,purpose)
+                    // Same app, same purpose, live process: GuestRuntime.prepare returns early and
+                    // the parsed APK/native state stays warm. Killing here made every launch cold.
+                    if (!sameGuestRunning(name,purpose)) stopGuest()
+                    val session=LaunchSessions.begin(context,name,selected,purpose)
                     post { bind(name,session,purpose,selected) }
                 }
             } catch(t: Throwable) { post { busy=false; message="启动失败：${t.message}"; notifyUi() } }
