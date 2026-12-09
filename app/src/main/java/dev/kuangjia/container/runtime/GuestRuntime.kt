@@ -185,7 +185,7 @@ object GuestRuntime {
             val legacySelected = purpose == LaunchPurpose.APPLICATION && store.list().any { r -> r.module?.let { it.family == InterfaceFamily.LEGACY && acceptsModule(r, name) } == true }
             resources = if (legacySelected) android.content.res.XResources(assets, host.resources.displayMetrics, host.resources.configuration, ai.sourceDir, name)
                 else Resources(assets, host.resources.displayMetrics, host.resources.configuration)
-            initialLoader = DexClassLoader(ai.sourceDir, File(ai.dataDir, "code_cache").apply { mkdirs() }.path, ai.nativeLibraryDir, bridgeLoader)
+            initialLoader = DexClassLoader(readOnlyDex(ai.sourceDir, "guest"), File(ai.dataDir, "code_cache").apply { mkdirs() }.path, ai.nativeLibraryDir, bridgeLoader)
             enter("THREAD_CONTEXT")
             // LoadedApk sets this before creating Application; SPI lookup and new threads use it.
             val threadBinding = GuestThreadContext(Looper.getMainLooper().thread)
@@ -274,13 +274,25 @@ object GuestRuntime {
             throw original
         }
     }
+    /**
+     * ART refuses DexClassLoader paths this process can still modify. Imports are stored read-only,
+     * but a package file replaced by hand keeps its own mode; normalize it before the platform
+     * reports a bare "Writable dex file" SecurityException.
+     */
+    private fun readOnlyDex(path: String, role: String): String {
+        val file = File(path)
+        if (file.canWrite() && file.setReadOnly())
+            RuntimeLog.line("DEX_FILE_READ_ONLY_REPAIRED role=$role path=$path writable=${file.canWrite()}")
+        check(!file.canWrite()) { "$role APK 可写，系统会拒绝 DexClassLoader：$path" }
+        return path
+    }
     private fun loadModules(records: List<PackageRecord>, target: String) {
         records.filter { acceptsModule(it, target) }.forEach { record ->
             val entryNames = record.module!!.entries.joinToString(",")
             val moduleInfo = ModuleInitialization.run(record.name, entryNames, "APK_SETUP") { appInfo(record) }
             val moduleParent = if (record.module!!.targetApi == 100) api100Loader else if (record.module.targetApi == 102) HostBridgeClassLoader(host.classLoader, true) else bridgeLoader
             val cl = ModuleInitialization.run(record.name, entryNames, "CLASS_LOADER") {
-                DexClassLoader(moduleInfo.sourceDir, File(moduleInfo.dataDir, "code_cache").apply { mkdirs() }.path, moduleInfo.nativeLibraryDir, moduleParent)
+                DexClassLoader(readOnlyDex(moduleInfo.sourceDir, "module:${record.name}"), File(moduleInfo.dataDir, "code_cache").apply { mkdirs() }.path, moduleInfo.nativeLibraryDir, moduleParent)
             }
             HostBridgeClassLoader.logPolicy(record.name, "module", record.module.targetApi)
             RuntimeLog.line("NATIVE_SEARCH_PATH package=${record.name} abi=${NativeBridge.processAbi()} directory=${moduleInfo.nativeLibraryDir}")

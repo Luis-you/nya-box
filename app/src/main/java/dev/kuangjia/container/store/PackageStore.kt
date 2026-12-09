@@ -200,8 +200,10 @@ class PackageStore(private val context: Context) {
             if (!destination.exists()) {
                 require(staged.renameTo(destination)) { "无法提交 APK" }
                 created = destination
-                require(destination.setReadOnly()) { "无法将 APK 设为只读" }
             }
+            // A file already present at this digest may have been replaced by hand, which drops
+            // the read-only bit; DexClassLoader rejects writable APKs on Android 14+.
+            require(destination.setReadOnly() || !destination.canWrite()) { "无法将 APK 设为只读" }
             val record = PackageRecord(info.packageName, info.applicationInfo?.loadLabel(context.packageManager)?.toString() ?: info.packageName,
                 info.versionName ?: "", info.longVersionCode, hash, signers, abis, destination.absolutePath, module,
                 previous?.enabled ?: false, previous?.selected?.filter { module != null && (!module!!.staticScope || it in module!!.declared) }?.toSet() ?: emptySet(),
