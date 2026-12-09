@@ -8,6 +8,7 @@ import android.content.res.Resources
 import android.database.sqlite.SQLiteDatabase
 import android.database.DatabaseErrorHandler
 import android.os.Bundle
+import android.view.LayoutInflater
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -19,9 +20,16 @@ open class GuestContext(base: Context, private val info: ApplicationInfo, privat
     private var themeResource = info.theme
     private var guestTheme: Resources.Theme? = null
     private val notifications by lazy { GuestNotifications.manager(this) }
+    // Application-level code (toast styles, dialog builders, SDKs) resolves layouts through this
+    // context. Falling through to the host ContextImpl would inflate guest resource IDs against
+    // the container's table, which fails with Resources$NotFoundException.
+    private val inflater by lazy { LayoutInflater.from(baseContext).cloneInContext(this) }
 
-    override fun getSystemService(name: String): Any? =
-        if (name == NOTIFICATION_SERVICE) notifications else super.getSystemService(name)
+    override fun getSystemService(name: String): Any? = when (name) {
+        LAYOUT_INFLATER_SERVICE -> inflater
+        NOTIFICATION_SERVICE -> notifications
+        else -> super.getSystemService(name)
+    }
 
     // ContextWrapper delegates themes to its base. That base still owns host assets,
     // so XML attributes would otherwise be resolved in a different resource table.
